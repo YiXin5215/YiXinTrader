@@ -1,0 +1,25 @@
+//! CTP 网关：行情（MdApi）+ 交易（TraderApi）。
+//!
+//! 设计要点：
+//! - **默认不编译 C++**：`ctp` feature 关闭时，[`MdGateway::start`] /
+//!   [`TdGateway::start`] 返回 [`GatewayError::FeatureDisabled`]，整个工作区仍可构建；
+//! - 回调线程只做「转换 + 投递事件」，绝不阻塞、不做 IO；
+//! - 所有回报通过 crossbeam channel 交给引擎线程，网关本身不持有策略状态。
+
+// 关闭 `ctp` feature 时，回调侧的转换函数确实无人调用，属预期情况。
+#![cfg_attr(not(feature = "ctp"), allow(dead_code, unused_imports))]
+
+mod error;
+#[cfg(feature = "ctp")]
+mod ffi_md;
+#[cfg(feature = "ctp")]
+mod ffi_td;
+mod flow;
+pub mod health;
+pub mod md;
+pub mod td;
+
+pub use error::{GatewayError, GatewayResult};
+pub use health::{ConnEvent, GatewayHealth, SessionState};
+pub use md::{CtpMdConfig, MdGateway};
+pub use td::{CtpTdConfig, TdGateway, TdInstrument, TdSnapshot};

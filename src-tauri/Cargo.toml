@@ -1,0 +1,42 @@
+[package]
+name = "yixintrader"
+version = "0.1.0"
+description = "YiXinTrader 共享桌面壳（策略交易 / 套利交易共用）"
+edition = "2021"
+rust-version = "1.85"
+license = "AGPL-3.0-or-later"
+
+[lib]
+name = "yixintrader"
+path = "src/lib.rs"
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ts-rs = { version = "12", default-features = false, features = ["serde-compat", "chrono-impl"] }
+chrono = { version = "0.4", features = ["serde"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tracing-appender = "0.2"
+
+yixin-core = { path = "../crates/core" }
+yixin-data = { path = "../crates/data" }
+yixin-engine = { path = "../crates/engine" }
+yixin-app = { path = "../crates/app" }
+yixin-mod-strategy-trading = { path = "../crates/mod-strategy-trading" }
+# 仅套利端链接：策略端启用 `strategy` 特性时不编译价差模块。
+yixin-mod-arbitrage = { path = "../crates/mod-arbitrage", optional = true }
+yixin-risk = { path = "../crates/risk" }
+yixin-gateway-ctp = { path = "../crates/gateway-ctp" }
+
+[features]
+# 由 `tauri dev` / `tauri build` 自动注入
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+# 启用 CTP：`cargo build --features ctp`（需要 MSVC/C++ 工具链与 CTP 库）
+ctp = ["yixin-gateway-ctp/ctp"]
+# 策略端（YiXinTrader）：策略源码、参数优化与策略实例管理
+strategy = []
+# 套利端（YiXinArbitrage）：价差预览
+arbitrage = ["dep:yixin-mod-arbitrage"]
