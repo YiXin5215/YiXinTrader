@@ -1,0 +1,49 @@
+//! YiXinTrader 共享桌面壳：策略交易与套利交易两个独立应用共用服务层。
+//!
+//! 设计约定：
+//! - 命令一律返回 `Result<_, String>`，前端按字符串展示错误；
+//! - 状态里不缓存业务对象，每次请求按当前配置重建服务，避免「改了配置不生效」；
+//! - 模拟盘在后台线程按固定节奏喂 bar，CTP 会话轮询交易回报与行情 tick，
+//!   统一通过 `trading-snapshot` 事件推送快照。
+
+mod commands;
+mod export_bindings;
+mod startup;
+mod state;
+
+pub use state::{AppState, Product};
+
+/// 命令处理器：按应用壳启用的 Cargo 特性（`strategy` / `arbitrage`）装配命令。
+pub fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
+    commands::handler()
+}
+
+/// 启动期的公共初始化：日志、panic 钩子与命令清单自检。
+pub fn init(state: &AppState) {
+    startup::init_tracing(state.paths());
+    // GUI 进程没有 stderr，panic 默认输出会静默丢失；挂上钩子写进日志文件。
+    std::panic::set_hook(Box::new(|info| {
+        tracing::error!(target: "panic", "{info}");
+    }));
+    #[cfg(debug_assertions)]
+    {
+        // 分组注册后靠命令名分发，重名会让其中一个处理器永远收不到请求。
+        let mut names = commands::manifest();
+        names.sort_unstable();
+        if let Some(pair) = names.windows(2).find(|w| w[0] == w[1]) {
+            panic!("命令名重复注册：{}", pair[0]);
+        }
+    }
+    let product = state.product();
+    tracing::info!(
+        product = product.name,
+        root = %state.paths().root().display(),
+        "YiXinTrader 启动"
+    );
+    tracing::info!(commands = commands::manifest().len(), "命令注册完成");
+}
+
+/// Tauri setup 阶段的公共启动逻辑：清理旧周期、补齐行情、拉起定时任务。
+pub fn setup(app: &tauri::AppHandle, state: &AppState) {
+    startup::on_setup(app, state);
+}

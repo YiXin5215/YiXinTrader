@@ -1,0 +1,13 @@
+{
+  "name": "yixintrader",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "dev": "npm --prefix apps/strategy run dev",
+    "build": "npm --prefix apps/strategy run build",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

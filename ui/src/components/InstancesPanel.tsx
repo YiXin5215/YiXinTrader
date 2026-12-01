@@ -1,0 +1,389 @@
+import { useEffect, useState } from "react";
+import { api } from "../api";
+import { errorText } from "../format";
+import type { SlotView, StrategyInfo, StrategyInstanceSpec, StrategyRef } from "../types";
+import { Field } from "../ui";
+
+/** 参数草稿：数值以字符串形态编辑，应用时统一校验。 */
+type ParamDraft = Record<string, string>;
+
+const draftOf = (slot: SlotView): ParamDraft =>
+  Object.fromEntries(Object.entries(slot.params).map(([k, v]) => [k, String(v)]));
+
+/** 单个策略实例：状态徽标 + 参数表（可直接改，应用后重建）+ 实时绩效。 */
+function InstanceCard(props: {
+  slot: SlotView;
+  running: boolean;
+  busy: boolean;
+  onAct: (fn: () => Promise<unknown>) => void;
+}) {
+  const { slot, running, busy, onAct } = props;
+  const [draft, setDraft] = useState<ParamDraft>(() => draftOf(slot));
+  const [paramErr, setParamErr] = useState("");
+  const signature = JSON.stringify(slot.params);
+
+  // 生效参数被外部改变（重载/快照刷新）时同步草稿；签名不变则不覆盖正在编辑的输入。
+  useEffect(() => {
+    setDraft(draftOf(slot));
+    setParamErr("");
+  }, [signature]);
+
+  const keys = Object.keys(slot.params);
+  // 按数值而非文本比较，避免「5」与「5.0」被误判为修改。
+  const dirty = keys.some((k) => {
+    const text = (draft[k] ?? "").trim();
+    return text === "" || Number(text) !== slot.params[k];
+  });
+
+  const apply = () => {
+    const next: Record<string, number> = {};
+    for (const k of keys) {
+      const n = Number((draft[k] ?? "").trim());
+      if (!Number.isFinite(n)) {
+        setParamErr(`参数 ${k} 需要是数字`);
+        return;
+      }
+      next[k] = n;
+    }
+    setParamErr("");
+    onAct(() => api.setInstanceParams(slot.id, next));
+  };
+
+  const remove = () => {
+    if (window.confirm(`删除实例「${slot.name}」？（不影响已持久化配置外的数据）`)) {
+      onAct(() => api.removeInstance(slot.id));
+    }
+  };
+
+  return (
+    <article className={`instance-card${slot.enabled ? "" : " off"}`}>
+      <header className="instance-head">
+        <span className="instance-id mono">#{slot.id}</span>
+        <strong className="instance-name">{slot.name}</strong>
+        <span className={`tag ${slot.enabled ? "up" : ""}`}>
+          {slot.enabled ? "运行" : "已停用"}
+        </span>
+        <span className="muted small instance-desc">{slot.desc || "-"}</span>
+        <span className="instance-actions">
+          <button
+            className="cell-btn"
+            disabled={busy || !running}
+            onClick={() => onAct(() => api.setInstanceEnabled(slot.id, !slot.enabled))}
+            title={slot.enabled ? "暂停接收行情事件" : "重新参与事件驱动"}
+          >
+            {slot.enabled ? "停用" : "启用"}
+          </button>
+          <button
+            className="cell-btn"
+            disabled={busy || !running}
+            onClick={() => onAct(() => api.reloadInstance(slot.id))}
+            title="按最新脚本与参数重建实例（统计清零）"
+          >
+            重载
+          </button>
+          <button
+            className="cell-btn"
+            disabled={busy}
+            onClick={remove}
+            title="从会话移除实例"
+          >
+            删除
+          </button>
+        </span>
+      </header>
+
+      <div className="instance-body">
+        <section className="instance-params">
+          <div className="instance-label">参数</div>
+          {keys.length === 0 ? (
+            <p className="muted small">该策略未暴露可调参数</p>
+          ) : (
+            <div className="param-grid">
+              {keys.map((k) => (
+                <label className="param-cell" key={k}>
+                  <span className="param-name" title={k}>
+                    {k}
+                  </span>
+                  <input
+                    className="param-input"
+                    value={draft[k] ?? ""}
+                    disabled={busy || !running}
+                    onChange={(e) => setDraft((d) => ({ ...d, [k]: e.target.value }))}
+                  />
+                </label>
+              ))}
+            </div>
+          )}
+          <div className="param-actions">
+            <button
+              className="primary small-btn"
+              disabled={busy || !running || !dirty}
+              onClick={apply}
+              title="按新参数重建实例：指标重新预热、实例统计清零"
+            >
+              应用参数
+            </button>
+            <button
+              className="small-btn"
+              disabled={busy || !dirty}
+              onClick={() => {
+                setDraft(draftOf(slot));
+                setParamErr("");
+              }}
+            >
+              还原
+            </button>
+            {dirty && <span className="muted small">应用会重建实例并清零统计</span>}
+          </div>
+          {paramErr && <p className="small down">{paramErr}</p>}
+        </section>
+
+        <section className="instance-stats">
+          <div className="instance-label">实时状态</div>
+          <dl className="instance-kv">
+            <div>
+              <dt>成交</dt>
+              <dd className="mono">{slot.trade_count}</dd>
+            </div>
+            <div>
+              <dt>已实现</dt>
+              <dd className={`mono ${slot.realized >= 0 ? "up" : "down"}`}>
+                {slot.realized.toFixed(2)}
+              </dd>
+            </div>
+            <div>
+              <dt>手续费</dt>
+              <dd className="mono">{slot.commission.toFixed(2)}</dd>
+            </div>
+            <div>
+              <dt>净贡献</dt>
+              <dd className={`mono ${slot.net >= 0 ? "up" : "down"}`}>{slot.net.toFixed(2)}</dd>
+            </div>
+            <div>
+              <dt>最后活跃</dt>
+              <dd className="mono">
+                {slot.last_active ? slot.last_active.replace("T", " ").slice(0, 16) : "-"}
+              </dd>
+            </div>
+          </dl>
+        </section>
+
+        <section className="instance-vars">
+          <div className="instance-label">运行变量（只读）</div>
+          {slot.variables.length === 0 ? (
+            <p className="muted small">该策略暂未上报运行变量</p>
+          ) : (
+            <dl className="instance-kv">
+              {slot.variables.map(([k, v]) => (
+                <div key={k}>
+                  <dt title={k}>{k}</dt>
+                  <dd className="mono" title={v}>
+                    {v}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </section>
+      </div>
+    </article>
+  );
+}
+
+/** 多策略实例管理：实例列表（实时绩效 / 启停 / 热加载 / 删除）+ 添加表单。
+
+多个实例共享同一会话账户与风控；单实例出错只停用自身，其余实例继续运行。
+实例配置持久化到 `config/instances.json`，会话重启后自动恢复。
+ */
+export function InstancesPanel(props: {
+  running: boolean;
+  slots: SlotView[];
+  strategies: StrategyInfo[];
+  /** 任一实例变更后回调：刷新会话快照。 */
+  onChanged: () => void;
+}) {
+  const { running, slots, strategies, onChanged } = props;
+  const [adding, setAdding] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  // 添加表单：实例名 + 策略（脚本或双均线）+ 合约 + 参数覆盖
+  const [name, setName] = useState("");
+  const [kind, setKind] = useState<"script" | "sma_cross">("script");
+  const [scriptName, setScriptName] = useState(strategies[0]?.name ?? "");
+  const [fast, setFast] = useState(5);
+  const [slow, setSlow] = useState(20);
+  const [lots, setLots] = useState(1);
+  const [instrumentsText, setInstrumentsText] = useState("");
+  const [paramsText, setParamsText] = useState("");
+
+  /** 参数覆盖：空串表示不覆盖；JSON 对象且值全为数字才合法。 */
+  const parseParams = (text: string): Record<string, number> | null => {
+    const t = text.trim();
+    if (!t) return {};
+    try {
+      const obj = JSON.parse(t) as Record<string, unknown>;
+      for (const v of Object.values(obj)) {
+        if (typeof v !== "number" || !Number.isFinite(v)) return null;
+      }
+      return obj as Record<string, number>;
+    } catch {
+      return null;
+    }
+  };
+
+  const instruments = () =>
+    instrumentsText
+      .split(/[,，\s]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+  const act = async (fn: () => Promise<unknown>) => {
+    setBusy(true);
+    setErr("");
+    try {
+      await fn();
+      onChanged();
+    } catch (e) {
+      setErr(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submit = () => {
+    if (!name.trim()) return setErr("实例名不能为空");
+    const insts = instruments();
+    if (insts.length === 0) return setErr("至少填写一个合约（须在会话订阅清单内）");
+    const params = parseParams(paramsText);
+    if (params === null) return setErr("参数覆盖须为 JSON 对象，且值全为数字");
+    const strategy: StrategyRef =
+      kind === "script"
+        ? { kind: "script", name: scriptName }
+        : { kind: "sma_cross", fast, slow, lots };
+    const spec: StrategyInstanceSpec = {
+      name: name.trim(),
+      strategy,
+      instruments: insts,
+      params,
+      enabled: true,
+      group: null,
+    };
+    void act(async () => {
+      await api.addInstance(spec);
+      setName("");
+      setParamsText("");
+      setInstrumentsText("");
+      setAdding(false);
+    });
+  };
+
+  return (
+    <div>
+      <div className="row gap" style={{ justifyContent: "space-between", alignItems: "center" }}>
+        <span className="muted small">
+          实例合约须在会话订阅清单内（主合约 + 自选 + 已保存实例）；实例全部手动添加，新增合约先加入自选再重启会话
+        </span>
+        <button className="ghost small-btn" onClick={() => setAdding((v) => !v)} disabled={!running}>
+          {adding ? "收起" : "添加实例"}
+        </button>
+      </div>
+      {!running && <p className="muted small">启动会话后可添加或调整策略实例。</p>}
+      {err && (
+        <div className="banner error">
+          <span>{err}</span>
+        </div>
+      )}
+
+      {adding && running && (
+        <div className="row gap" style={{ flexWrap: "wrap", alignItems: "flex-end" }}>
+          <Field label="实例名">
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="如 双均线-螺纹" />
+          </Field>
+          <Field label="策略">
+            <select value={kind} onChange={(e) => setKind(e.target.value as "script" | "sma_cross")}>
+              <option value="script">脚本策略</option>
+              <option value="sma_cross">内置双均线</option>
+            </select>
+          </Field>
+          {kind === "script" ? (
+            <Field label="脚本">
+              <select value={scriptName} onChange={(e) => setScriptName(e.target.value)}>
+                {strategies.length === 0 && <option value="">（strategies 目录为空）</option>}
+                {strategies.map((s) => (
+                  <option key={s.name} value={s.name}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          ) : (
+            <>
+              <Field label="快线">
+                <input
+                  type="number"
+                  min={1}
+                  value={fast}
+                  onChange={(e) => setFast(Number(e.target.value))}
+                  style={{ width: "5.6rem" }}
+                />
+              </Field>
+              <Field label="慢线">
+                <input
+                  type="number"
+                  min={2}
+                  value={slow}
+                  onChange={(e) => setSlow(Number(e.target.value))}
+                  style={{ width: "5.6rem" }}
+                />
+              </Field>
+              <Field label="手数">
+                <input
+                  type="number"
+                  min={1}
+                  value={lots}
+                  onChange={(e) => setLots(Number(e.target.value))}
+                  style={{ width: "4.8rem" }}
+                />
+              </Field>
+            </>
+          )}
+          <Field label="合约（逗号分隔）" hint="须在自选或已保存实例中，会话启动时自动并入订阅清单">
+            <input
+              value={instrumentsText}
+              onChange={(e) => setInstrumentsText(e.target.value)}
+              placeholder="如 SHFE.rb2601 或 rb2601"
+              style={{ width: "17.6rem" }}
+            />
+          </Field>
+          <Field label="参数覆盖（JSON，可空）" hint='如 {"n": 20}'>
+            <input
+              value={paramsText}
+              onChange={(e) => setParamsText(e.target.value)}
+              placeholder='{"n": 20}'
+              style={{ width: "12.8rem" }}
+            />
+          </Field>
+          <button className="primary small-btn" onClick={() => void submit()} disabled={busy}>
+            添加
+          </button>
+        </div>
+      )}
+
+      {slots.length === 0 ? (
+        <p className="muted small">暂无实例：启动会话后点「添加实例」手动添加（实例号从 1 起）。</p>
+      ) : (
+        <div className="instance-list">
+          {slots.map((s) => (
+            <InstanceCard
+              key={s.id}
+              slot={s}
+              running={running}
+              busy={busy}
+              onAct={(fn) => void act(fn)}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

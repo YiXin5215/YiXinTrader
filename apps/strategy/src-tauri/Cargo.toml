@@ -1,0 +1,33 @@
+[package]
+name = "yixintrader-strategy"
+version = "0.1.0"
+description = "YiXinTrader CTA 策略交易"
+edition = "2021"
+rust-version = "1.85"
+license = "AGPL-3.0-or-later"
+
+# 独立工作区：本应用壳不属于仓库根的工作区，单独解析依赖与 target 目录。
+[workspace]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+yixintrader = { path = "../../../src-tauri", features = ["strategy"] }
+yixin-app = { path = "../../../crates/app" }
+yixin-mod-strategy-trading = { path = "../../../crates/mod-strategy-trading" }
+
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+# 启用 CTP：需要 MSVC/C++ 工具链与 CTP 库。
+ctp = ["yixintrader/ctp"]
+
+# 独立 release 优化：本应用壳是独立工作区，不继承仓库根配置。
+# 不开 `panic = "abort"`：交易服务用 `catch_unwind` 隔离策略 panic。
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
