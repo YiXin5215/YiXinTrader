@@ -205,13 +205,8 @@ impl BacktestService {
         if req.is_tick() {
             let ticks = self.load_ticks(req)?;
             let strategy = self.build_strategy(req, &req.params)?;
-            let engine =
-                BacktestEngine::new(self.build_config(req), self.specs.clone(), strategy);
-            return Ok(engine.run_ticks(
-                &ticks,
-                bar_seconds_of(&req.period),
-                Some(progress),
-            )?);
+            let engine = BacktestEngine::new(self.build_config(req), self.specs.clone(), strategy);
+            return Ok(engine.run_ticks(&ticks, bar_seconds_of(&req.period), Some(progress))?);
         }
         self.preflight(req)?;
         let bars = self.load_bars(req)?;
