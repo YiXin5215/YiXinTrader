@@ -4,7 +4,7 @@
 node_modules
 ui/dist
 ui/.vite
-src-tauri/gen
+**/src-tauri/gen
 *.pdb
 *.ilk
 
