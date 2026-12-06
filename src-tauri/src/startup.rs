@@ -260,12 +260,19 @@ pub(crate) fn spawn_market_data_scheduler(handle: &tauri::AppHandle) {
             day = calendar.next_trading_day(day);
             target = day.and_time(at);
         }
-        let wait = (target - now).to_std().unwrap_or(Duration::from_secs(60));
         tracing::info!(
             next = %target.format("%Y-%m-%d %H:%M"),
             "下一次收盘自动补齐时间"
         );
-        std::thread::sleep(wait);
+        // 一次长睡在系统休眠/时钟跳变后会漂移，改为小步睡到目标时刻。
+        loop {
+            let now = Local::now().naive_local();
+            if now >= target {
+                break;
+            }
+            let remain = (target - now).to_std().unwrap_or(Duration::ZERO);
+            std::thread::sleep(remain.min(Duration::from_secs(30)));
+        }
         // 醒来后复核：配置可能已改为关闭，时钟可能有变。
         let (still_scheduled, calendar) = {
             let state = app.state::<AppState>();

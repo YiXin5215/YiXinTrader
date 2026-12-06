@@ -10,6 +10,12 @@ pub(super) unsafe extern "C" fn on_connected(
     client: *mut CtpTradeClient,
     ud: *mut std::ffi::c_void,
 ) {
+    crate::guard_callback("td::on_connected", || {
+        unsafe { on_connected_inner(client, ud) };
+    });
+}
+
+unsafe fn on_connected_inner(client: *mut CtpTradeClient, ud: *mut std::ffi::c_void) {
     let ctx = unsafe { &*(ud as *const TdCtx) };
     tracing::info!("CTP 交易前置已连接");
     let needs_auth = ctx.cfg.needs_auth();
@@ -47,6 +53,12 @@ pub(super) unsafe extern "C" fn on_disconnected(
     ud: *mut std::ffi::c_void,
     reason: i32,
 ) {
+    crate::guard_callback("td::on_disconnected", || {
+        unsafe { on_disconnected_inner(ud, reason) };
+    });
+}
+
+unsafe fn on_disconnected_inner(ud: *mut std::ffi::c_void, reason: i32) {
     let ctx = unsafe { &*(ud as *const TdCtx) };
     tracing::warn!(reason, "CTP 交易前置断开，SDK 将自动重连");
     {
@@ -82,6 +94,17 @@ pub(super) unsafe extern "C" fn on_authenticate(
     error_id: i32,
     error_msg: *const std::ffi::c_char,
 ) {
+    crate::guard_callback("td::on_authenticate", || {
+        unsafe { on_authenticate_inner(client, ud, error_id, error_msg) };
+    });
+}
+
+unsafe fn on_authenticate_inner(
+    client: *mut CtpTradeClient,
+    ud: *mut std::ffi::c_void,
+    error_id: i32,
+    error_msg: *const std::ffi::c_char,
+) {
     let ctx = unsafe { &*(ud as *const TdCtx) };
     let msg = unsafe { ffi_td::ptr_cstr(error_msg) };
     if error_id != 0 {
@@ -92,6 +115,19 @@ pub(super) unsafe extern "C" fn on_authenticate(
 
 pub(super) unsafe extern "C" fn on_login(
     _client: *mut CtpTradeClient,
+    ud: *mut std::ffi::c_void,
+    error_id: i32,
+    error_msg: *const std::ffi::c_char,
+    trading_day: *const std::ffi::c_char,
+    front_id: i32,
+    session_id: i32,
+) {
+    crate::guard_callback("td::on_login", || {
+        unsafe { on_login_inner(ud, error_id, error_msg, trading_day, front_id, session_id) };
+    });
+}
+
+unsafe fn on_login_inner(
     ud: *mut std::ffi::c_void,
     error_id: i32,
     error_msg: *const std::ffi::c_char,
@@ -139,6 +175,16 @@ pub(super) unsafe extern "C" fn on_login(
 
 pub(super) unsafe extern "C" fn on_settle_confirm(
     _client: *mut CtpTradeClient,
+    ud: *mut std::ffi::c_void,
+    error_id: i32,
+    error_msg: *const std::ffi::c_char,
+) {
+    crate::guard_callback("td::on_settle_confirm", || {
+        unsafe { on_settle_confirm_inner(ud, error_id, error_msg) };
+    });
+}
+
+unsafe fn on_settle_confirm_inner(
     ud: *mut std::ffi::c_void,
     error_id: i32,
     error_msg: *const std::ffi::c_char,

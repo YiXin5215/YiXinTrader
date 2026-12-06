@@ -149,11 +149,17 @@ pub(super) unsafe fn query_trades(client: *mut CtpTradeClient, ctx: &TdCtx) -> b
 /* ------------------------------ 查询应答 ------------------------------ */
 
 pub(super) unsafe extern "C" fn on_account(
-    client: *mut CtpTradeClient,
+    _client: *mut CtpTradeClient,
     ud: *mut std::ffi::c_void,
     raw: *const CtpTradeAccount,
     is_last: i32,
 ) {
+    crate::guard_callback("td::on_account", || {
+        unsafe { on_account_inner(ud, raw, is_last) };
+    });
+}
+
+unsafe fn on_account_inner(ud: *mut std::ffi::c_void, raw: *const CtpTradeAccount, is_last: i32) {
     let ctx = unsafe { &*(ud as *const TdCtx) };
     // 只释放查询闸门；下一次查询统一由心跳里的串行泵派发，
     // 不在回调线程里补发（并发/连发会被柜台以 -2 拒绝）。
@@ -240,6 +246,12 @@ pub(super) unsafe extern "C" fn on_position(
     raw: *const CtpTradePosition,
     is_last: i32,
 ) {
+    crate::guard_callback("td::on_position", || {
+        unsafe { on_position_inner(ud, raw, is_last) };
+    });
+}
+
+unsafe fn on_position_inner(ud: *mut std::ffi::c_void, raw: *const CtpTradePosition, is_last: i32) {
     let ctx = unsafe { &*(ud as *const TdCtx) };
     if raw.is_null() {
         // 有的柜台把「结束包」单独发成 NULL + is_last，此时本批持仓还留在
@@ -302,6 +314,16 @@ pub(super) unsafe extern "C" fn on_position(
 
 pub(super) unsafe extern "C" fn on_instrument(
     _client: *mut CtpTradeClient,
+    ud: *mut std::ffi::c_void,
+    raw: *const CtpTradeInstrument,
+    is_last: i32,
+) {
+    crate::guard_callback("td::on_instrument", || {
+        unsafe { on_instrument_inner(ud, raw, is_last) };
+    });
+}
+
+unsafe fn on_instrument_inner(
     ud: *mut std::ffi::c_void,
     raw: *const CtpTradeInstrument,
     is_last: i32,

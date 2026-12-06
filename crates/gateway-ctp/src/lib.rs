@@ -23,3 +23,12 @@ pub use error::{GatewayError, GatewayResult};
 pub use health::{ConnEvent, GatewayHealth, SessionState};
 pub use md::{CtpMdConfig, MdGateway};
 pub use td::{CtpTdConfig, TdGateway, TdInstrument, TdSnapshot};
+
+/// 回调守卫：panic 穿过 `extern "C"` 边界会直接 abort 整个进程，
+/// 因此每个 CTP 回调体都包在这里，出错只记日志、不让进程退出。
+#[cfg(feature = "ctp")]
+pub(crate) fn guard_callback(name: &'static str, f: impl FnOnce()) {
+    if std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).is_err() {
+        tracing::error!(callback = name, "CTP 回调发生 panic，已拦截");
+    }
+}
