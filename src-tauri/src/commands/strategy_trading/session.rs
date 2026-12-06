@@ -376,6 +376,8 @@ pub(crate) fn start_ctp_trading(
             }
             let tick = ticks.recv_timeout(Duration::from_millis(100));
             let mut snapshot = None;
+            // 锁内只记录待落盘的 K 线，写文件放到锁外，避免持锁做整文件重写。
+            let mut pending_bar = None;
             {
                 // 锁中毒不退出线程：策略 panic 已由 TradingService 捕获转成错误，
                 // 万一还是中毒，恢复内部数据继续跑，事件泵不能死。
@@ -394,7 +396,7 @@ pub(crate) fn start_ctp_trading(
                         }
                         if let Some(bar) = builder.on_tick(&t) {
                             if record_market_data {
-                                append_live_bar(&store, &bar);
+                                pending_bar = Some(bar.clone());
                             }
                             // 收盘 K 线必须同时驱动策略：套利策略的价差评估只在
                             // `on_bar` 里做，只喂 tick 会让 bar 类策略在实盘静默不交易。
@@ -407,8 +409,16 @@ pub(crate) fn start_ctp_trading(
                         }
                         changed = true;
                     }
-                    // 通道断开时避免空转；正常超时已经等待了 100ms。
-                    Err(_) => std::thread::sleep(Duration::from_millis(50)),
+                    // 普通超时已经等了 100ms，无需再 sleep；
+                    // 只有接收端全部断开（网关销毁）才退出，避免空转。
+                    Err(crossbeam_channel::RecvTimeoutError::Timeout) => {}
+                    Err(crossbeam_channel::RecvTimeoutError::Disconnected) => {
+                        let _ = app.emit(
+                            "trading-error",
+                            format!("{symbol} 行情通道已断开，交易线程退出"),
+                        );
+                        break;
+                    }
                 }
                 while let Ok(event) = events.try_recv() {
                     if let Err(e) = service.on_event(event) {
@@ -442,6 +452,9 @@ pub(crate) fn start_ctp_trading(
                 if changed {
                     snapshot = Some(service.snapshot());
                 }
+            }
+            if let Some(bar) = pending_bar {
+                append_live_bar(&store, &bar);
             }
             if let Some(s) = snapshot {
                 let _ = app.emit("trading-snapshot", &s);

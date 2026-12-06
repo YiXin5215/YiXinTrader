@@ -16,6 +16,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 ts-rs = { version = "12", default-features = false, features = ["serde-compat", "chrono-impl"] }
 chrono = { version = "0.4", features = ["serde"] }
+# CTP 网关的行情/事件通道是 crossbeam，会话线程要按断开原因区分处理。
+crossbeam-channel = "0.5"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 tracing-appender = "0.2"

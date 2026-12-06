@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use chrono::NaiveDate;
-use crossbeam_channel::{Receiver, Sender, unbounded};
+use crossbeam_channel::{Receiver, Sender, bounded};
 use yixin_core::{InstrumentId, SpecSource, Tick, TradingCalendar};
 
 use crate::error::{GatewayError, GatewayResult};
@@ -48,6 +48,9 @@ impl Default for CtpMdConfig {
     }
 }
 
+/// 行情通道容量：约合数秒的高频 tick 量，消费端短暂卡顿不丢行情。
+const TICK_CHANNEL_CAPACITY: usize = 8_192;
+
 /// 重放行情判定阈值：真实行情源的 tick 延迟在秒级，超过这个时长的只可能是
 /// 登录时从流文件里重放出来的历史行情。
 #[cfg(feature = "ctp")]
@@ -66,12 +69,14 @@ pub struct MdGateway {
 
 impl MdGateway {
     /// 创建网关并返回行情接收端。
+    ///
+    /// 通道有界：消费端卡住时给 CTP 回调线程反压，而不是无限堆积内存。
     pub fn new(
         config: CtpMdConfig,
         specs: Arc<dyn SpecSource>,
         calendar: TradingCalendar,
     ) -> (Self, Receiver<Tick>) {
-        let (tx, rx) = unbounded();
+        let (tx, rx) = bounded(TICK_CHANNEL_CAPACITY);
         (
             MdGateway {
                 config,
@@ -314,6 +319,13 @@ struct MdCtx {
 
 #[cfg(feature = "ctp")]
 unsafe extern "C" fn on_connected(client: *mut ffi_md::CtpMdClient, ud: *mut std::ffi::c_void) {
+    crate::guard_callback("md::on_connected", || {
+        unsafe { on_connected_inner(client, ud) };
+    });
+}
+
+#[cfg(feature = "ctp")]
+unsafe fn on_connected_inner(client: *mut ffi_md::CtpMdClient, ud: *mut std::ffi::c_void) {
     use std::ffi::c_char;
     let ctx = unsafe { &*(ud as *const MdCtx) };
     tracing::info!("CTP 行情前置已连接，发起登录");
@@ -343,6 +355,18 @@ unsafe extern "C" fn on_login(
     _trading_day: *const std::ffi::c_char,
     _front_id: i32,
     _session_id: i32,
+) {
+    crate::guard_callback("md::on_login", || {
+        unsafe { on_login_inner(client, ud, error_id, error_msg) };
+    });
+}
+
+#[cfg(feature = "ctp")]
+unsafe fn on_login_inner(
+    client: *mut ffi_md::CtpMdClient,
+    ud: *mut std::ffi::c_void,
+    error_id: i32,
+    error_msg: *const std::ffi::c_char,
 ) {
     let ctx = unsafe { &*(ud as *const MdCtx) };
     // SAFETY: error_msg 是 CTP 回填的合法 C 字符串或空指针。
@@ -405,6 +429,13 @@ unsafe extern "C" fn on_tick(
     ud: *mut std::ffi::c_void,
     raw: *const ffi_md::CtpMdTick,
 ) {
+    crate::guard_callback("md::on_tick", || {
+        unsafe { on_tick_inner(ud, raw) };
+    });
+}
+
+#[cfg(feature = "ctp")]
+unsafe fn on_tick_inner(ud: *mut std::ffi::c_void, raw: *const ffi_md::CtpMdTick) {
     if raw.is_null() {
         return;
     }
@@ -427,7 +458,11 @@ unsafe extern "C" fn on_tick(
                 return;
             }
         }
-        let _ = ctx.tx.send(tick);
+        // 通道有界，队列满时这里会短暂阻塞回调线程，形成反压；
+        // 接收端已关闭（会话结束）才会返回错误。
+        if ctx.tx.send(tick).is_err() {
+            tracing::debug!("行情接收端已关闭，丢弃 tick");
+        }
     }
 }
 
@@ -437,6 +472,13 @@ unsafe extern "C" fn on_disconnected(
     ud: *mut std::ffi::c_void,
     reason: i32,
 ) {
+    crate::guard_callback("md::on_disconnected", || {
+        unsafe { on_disconnected_inner(ud, reason) };
+    });
+}
+
+#[cfg(feature = "ctp")]
+unsafe fn on_disconnected_inner(ud: *mut std::ffi::c_void, reason: i32) {
     let ctx = unsafe { &*(ud as *const MdCtx) };
     ctx.logged_in.store(false, Ordering::SeqCst);
     tracing::warn!(reason, "CTP 行情前置断开，SDK 将自动重连");
@@ -448,7 +490,9 @@ unsafe extern "C" fn on_heartbeat_warning(
     _ud: *mut std::ffi::c_void,
     lapse: i32,
 ) {
-    tracing::warn!(lapse, "CTP 行情心跳超时");
+    crate::guard_callback("md::on_heartbeat_warning", || {
+        tracing::warn!(lapse, "CTP 行情心跳超时");
+    });
 }
 
 #[cfg(feature = "ctp")]
@@ -461,13 +505,15 @@ unsafe extern "C" fn on_sub_result(
     _is_last: i32,
     is_unsub: i32,
 ) {
-    // SAFETY: 两个指针都是 CTP 回填的 C 字符串或空指针。
-    let (id, msg) = unsafe { (ffi_md::ptr_cstr(instrument), ffi_md::ptr_cstr(error_msg)) };
-    if error_id != 0 {
-        tracing::warn!(error_id, %msg, instrument = %id, is_unsub, "CTP 订阅失败");
-    } else {
-        tracing::debug!(instrument = %id, is_unsub, "CTP 订阅成功");
-    }
+    crate::guard_callback("md::on_sub_result", || {
+        // SAFETY: 两个指针都是 CTP 回填的 C 字符串或空指针。
+        let (id, msg) = unsafe { (ffi_md::ptr_cstr(instrument), ffi_md::ptr_cstr(error_msg)) };
+        if error_id != 0 {
+            tracing::warn!(error_id, %msg, instrument = %id, is_unsub, "CTP 订阅失败");
+        } else {
+            tracing::debug!(instrument = %id, is_unsub, "CTP 订阅成功");
+        }
+    });
 }
 
 #[cfg(feature = "ctp")]
@@ -477,9 +523,11 @@ unsafe extern "C" fn on_error(
     error_id: i32,
     error_msg: *const std::ffi::c_char,
 ) {
-    // SAFETY: error_msg 是 CTP 回填的合法 C 字符串或空指针。
-    let msg = unsafe { ffi_md::ptr_cstr(error_msg) };
-    tracing::error!(error_id, %msg, "CTP 行情错误回报");
+    crate::guard_callback("md::on_error", || {
+        // SAFETY: error_msg 是 CTP 回填的合法 C 字符串或空指针。
+        let msg = unsafe { ffi_md::ptr_cstr(error_msg) };
+        tracing::error!(error_id, %msg, "CTP 行情错误回报");
+    });
 }
 
 /// C 行情结构 → 领域 [`Tick`]。

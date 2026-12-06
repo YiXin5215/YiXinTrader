@@ -15,7 +15,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use chrono::NaiveDate;
-use crossbeam_channel::{Receiver, Sender, unbounded};
+use crossbeam_channel::{Receiver, Sender, bounded};
 use serde::{Deserialize, Serialize};
 use yixin_core::{
     Account, Direction, Event, InstrumentId, Money, Offset, OptionSpec, Order, OrderId,
@@ -44,6 +44,9 @@ use session::{
     login, login_due, on_authenticate, on_connected, on_disconnected, on_login, on_settle_confirm,
     settle_confirm,
 };
+
+/// 交易事件通道容量：委托/成交回报量远小于行情，4k 足够缓冲消费端的短暂停顿。
+const EVENT_CHANNEL_CAPACITY: usize = 4_096;
 
 /// CTP 交易接入配置。
 #[derive(Debug, Clone)]
@@ -164,12 +167,14 @@ pub struct TdGateway {
 
 impl TdGateway {
     /// 创建网关并返回事件接收端（委托回报、错误日志）。
+    ///
+    /// 通道有界：消费端卡住时给 CTP 回调线程反压，避免事件无限堆积。
     pub fn new(
         config: CtpTdConfig,
         specs: Arc<dyn SpecSource>,
         calendar: TradingCalendar,
     ) -> (Self, Receiver<Event>) {
-        let (tx, rx) = unbounded();
+        let (tx, rx) = bounded(EVENT_CHANNEL_CAPACITY);
         (
             TdGateway {
                 config,

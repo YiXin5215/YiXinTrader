@@ -19,6 +19,12 @@ pub(super) unsafe extern "C" fn on_order(
     raw: *const CtpTradeOrder,
     _is_last: i32,
 ) {
+    crate::guard_callback("td::on_order", || {
+        unsafe { on_order_inner(ud, raw) };
+    });
+}
+
+unsafe fn on_order_inner(ud: *mut std::ffi::c_void, raw: *const CtpTradeOrder) {
     if raw.is_null() {
         return;
     }
@@ -49,6 +55,16 @@ pub(super) unsafe extern "C" fn on_fill(
     ud: *mut std::ffi::c_void,
     raw: *const CtpTradeFill,
     _is_last: i32,
+) {
+    crate::guard_callback("td::on_fill", || {
+        unsafe { on_fill_inner(client, ud, raw) };
+    });
+}
+
+unsafe fn on_fill_inner(
+    client: *mut CtpTradeClient,
+    ud: *mut std::ffi::c_void,
+    raw: *const CtpTradeFill,
 ) {
     if raw.is_null() {
         return;
@@ -154,6 +170,17 @@ pub(super) unsafe extern "C" fn on_order_insert_err(
     error_msg: *const std::ffi::c_char,
     order_ref: *const std::ffi::c_char,
 ) {
+    crate::guard_callback("td::on_order_insert_err", || {
+        unsafe { on_order_insert_err_inner(ud, error_id, error_msg, order_ref) };
+    });
+}
+
+unsafe fn on_order_insert_err_inner(
+    ud: *mut std::ffi::c_void,
+    error_id: i32,
+    error_msg: *const std::ffi::c_char,
+    order_ref: *const std::ffi::c_char,
+) {
     let ctx = unsafe { &*(ud as *const TdCtx) };
     let (msg, reference) = unsafe { (ffi_td::ptr_cstr(error_msg), ffi_td::ptr_cstr(order_ref)) };
     tracing::error!(error_id, %msg, order_ref = %reference, "CTP 报单被拒");
@@ -174,6 +201,17 @@ pub(super) unsafe extern "C" fn on_order_action_err(
     error_msg: *const std::ffi::c_char,
     order_ref: *const std::ffi::c_char,
 ) {
+    crate::guard_callback("td::on_order_action_err", || {
+        unsafe { on_order_action_err_inner(ud, error_id, error_msg, order_ref) };
+    });
+}
+
+unsafe fn on_order_action_err_inner(
+    ud: *mut std::ffi::c_void,
+    error_id: i32,
+    error_msg: *const std::ffi::c_char,
+    order_ref: *const std::ffi::c_char,
+) {
     let ctx = unsafe { &*(ud as *const TdCtx) };
     let (msg, reference) = unsafe { (ffi_td::ptr_cstr(error_msg), ffi_td::ptr_cstr(order_ref)) };
     tracing::error!(error_id, %msg, order_ref = %reference, "CTP 撤单被拒");
@@ -188,6 +226,17 @@ pub(super) unsafe extern "C" fn on_order_action_err(
 
 pub(super) unsafe extern "C" fn on_error(
     _client: *mut CtpTradeClient,
+    ud: *mut std::ffi::c_void,
+    request_id: i32,
+    error_id: i32,
+    error_msg: *const std::ffi::c_char,
+) {
+    crate::guard_callback("td::on_error", || {
+        unsafe { on_error_inner(ud, request_id, error_id, error_msg) };
+    });
+}
+
+unsafe fn on_error_inner(
     ud: *mut std::ffi::c_void,
     request_id: i32,
     error_id: i32,

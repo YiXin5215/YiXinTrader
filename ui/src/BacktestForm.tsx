@@ -11,6 +11,10 @@ import { api } from "./api";
 import { errorText } from "./format";
 import { Field } from "./ui";
 import { useDataRevision } from "./hooks/useDataRevision";
+import { periodLabel } from "./watchlist";
+
+/** 回测/回放可选的 K 线周期；日线在前，符合默认习惯。 */
+const PERIOD_OPTIONS = ["1d", "1m", "5m", "15m", "30m", "1h", "1w", "1M"];
 
 export interface BacktestFormState {
   instrument: string;
@@ -210,8 +214,18 @@ export function BacktestForm({
       ) : (
         <div className={`grid ${compact ? "cols-3" : "cols-2"}`}>
           {instrumentField}
-          <Field label="周期">
-            <input value={value.period} onChange={(e) => set("period", e.target.value)} />
+          <Field label="周期" hint="K 线周期">
+            <select value={value.period} onChange={(e) => set("period", e.target.value)}>
+              {PERIOD_OPTIONS.map((p) => (
+                <option key={p} value={p}>
+                  {periodLabel(p)}
+                </option>
+              ))}
+              {/* 历史配置里可能有非常用周期，补一个选项避免下拉框显示为空。 */}
+              {value.period && !PERIOD_OPTIONS.includes(value.period) && (
+                <option value={value.period}>{periodLabel(value.period)}</option>
+              )}
+            </select>
           </Field>
         </div>
       )}

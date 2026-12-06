@@ -796,6 +796,11 @@ pub(crate) fn write_bars(path: &Path, bars: &[Bar]) -> Result<()> {
         let mut writer = ArrowWriter::try_new(file, schema, Some(props))?;
         writer.write(&batch)?;
         writer.close()?;
+        // rename 前先 fsync，断电后才不会留下空文件；Windows 需要写权限句柄。
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&tmp)?
+            .sync_all()?;
         Ok(())
     })();
     if let Err(e) = written {

@@ -13,19 +13,62 @@ import { Card, Empty, ErrorBanner, Field, Sparkline } from "../ui";
 /** 容量测试的参与率扫描点（占该 bar 成交量比例）。 */
 const CAPACITY_POINTS = [0.01, 0.02, 0.05, 0.1, 0.2];
 
-/** `fast=3,5,8` 每行一个轴。 */
-function parseAxes(text: string): [string, number[]][] {
+/** 一个扫描轴：参数名 + 起始/结束/步进。 */
+interface AxisRow {
+  name: string;
+  start: string;
+  end: string;
+  step: string;
+}
+
+/** 单轴候选值上限，避免误填大步长区间把界面算死。 */
+const MAX_AXIS_VALUES = 1000;
+
+/** 按起始/结束/步进展开候选值；结束留空则只扫起始值。 */
+function axisValues(row: AxisRow): number[] {
+  const start = Number(row.start);
+  if (row.start.trim() === "" || !Number.isFinite(start)) return [];
+  const end = row.end.trim() === "" ? start : Number(row.end);
+  const step = Number(row.step);
+  if (!Number.isFinite(end) || !Number.isFinite(step) || step === 0) return [start];
+  const dir = end >= start ? 1 : -1;
+  const size = Math.abs(step);
+  const out: number[] = [];
+  for (let i = 0; i < MAX_AXIS_VALUES; i += 1) {
+    const v = Number((start + i * size * dir).toFixed(10));
+    if (dir > 0 ? v > end : v < end) break;
+    out.push(v);
+  }
+  return out.length > 0 ? out : [start];
+}
+
+/** 只保留有参数名且有候选值的轴。 */
+function buildAxes(rows: AxisRow[]): [string, number[]][] {
   const axes: [string, number[]][] = [];
-  for (const line of text.split("\n")) {
-    const [name, values] = line.split("=");
-    if (!name || !values) continue;
-    const nums = values
-      .split(",")
-      .map((v) => Number(v.trim()))
-      .filter((v) => Number.isFinite(v));
-    if (nums.length > 0) axes.push([name.trim(), nums]);
+  for (const row of rows) {
+    const name = row.name.trim();
+    if (!name) continue;
+    const values = axisValues(row);
+    if (values.length > 0) axes.push([name, values]);
   }
   return axes;
+}
+
+/** 切换内置策略时的默认扫描轴。 */
+function defaultAxes(kind: BacktestFormState["kind"]): AxisRow[] {
+  if (kind === "breakout") {
+    return [
+      { name: "entry", start: "10", end: "30", step: "10" },
+      { name: "exit", start: "5", end: "20", step: "5" },
+    ];
+  }
+  if (kind === "sma") {
+    return [
+      { name: "fast", start: "3", end: "13", step: "5" },
+      { name: "slow", start: "20", end: "60", step: "20" },
+    ];
+  }
+  return [];
 }
 
 export default function OptimizePage({
@@ -38,7 +81,7 @@ export default function OptimizePage({
   const [form, setForm] = useState<BacktestFormState>(() =>
     defaultForm("rb", "1d", strategies),
   );
-  const [axesText, setAxesText] = useState("fast=3,5,8,13\nslow=20,40,60");
+  const [axisRows, setAxisRows] = useState<AxisRow[]>(() => defaultAxes("sma"));
   const [splitText, setSplitText] = useState("");
   const [mode, setMode] = useState<"grid" | "random" | "ga">("grid");
   const [result, setResult] = useState<OptimizeResponse | null>(null);
@@ -61,17 +104,19 @@ export default function OptimizePage({
 
   // 切换内置策略时给出匹配的默认扫描轴，避免扫了不生效的参数。
   useEffect(() => {
-    setAxesText(
-      form.kind === "breakout"
-        ? "entry=10,20,30\nexit=5,10,20"
-        : "fast=3,5,8,13\nslow=20,40,60",
-    );
+    setAxisRows(defaultAxes(form.kind));
   }, [form.kind]);
 
-  const axes = parseAxes(axesText);
+  const axes = buildAxes(axisRows);
   const combos = axes.reduce((acc, [, vs]) => acc * vs.length, 1);
   const split = splitText.trim() === "" ? null : Number(splitText);
   const hasOos = !!result?.results[0]?.oos_metrics;
+
+  const patchAxis = (i: number, key: keyof AxisRow, v: string) =>
+    setAxisRows((rows) => rows.map((row, idx) => (idx === i ? { ...row, [key]: v } : row)));
+  const addAxis = () =>
+    setAxisRows((rows) => [...rows, { name: "", start: "", end: "", step: "1" }]);
+  const removeAxis = (i: number) => setAxisRows((rows) => rows.filter((_, idx) => idx !== i));
 
   const run = async () => {
     setBusy(true);
@@ -148,13 +193,55 @@ export default function OptimizePage({
             compact
           />
           <div className="hr" />
-          <Field label="扫描轴" hint="每行 key=v1,v2,...">
-            <textarea
-              style={{ minHeight: "8.8rem" }}
-              value={axesText}
-              onChange={(e) => setAxesText(e.target.value)}
-            />
-          </Field>
+          <div className="field">
+            <span className="field-label" title="每个参数一行，按起始 → 结束、步进展开候选值">
+              扫描轴 <em className="muted">参数名 / 起始 / 结束 / 步进</em>
+            </span>
+            {axisRows.map((row, i) => {
+              const values = axisValues(row);
+              return (
+                <div key={i} style={{ marginBottom: "0.48rem" }}>
+                  <div className="row gap">
+                    <input
+                      style={{ flex: "1.3 1 0" }}
+                      placeholder="参数名"
+                      value={row.name}
+                      onChange={(e) => patchAxis(i, "name", e.target.value)}
+                    />
+                    <input
+                      style={{ flex: "1 1 0" }}
+                      placeholder="起始"
+                      value={row.start}
+                      onChange={(e) => patchAxis(i, "start", e.target.value)}
+                    />
+                    <input
+                      style={{ flex: "1 1 0" }}
+                      placeholder="结束"
+                      value={row.end}
+                      onChange={(e) => patchAxis(i, "end", e.target.value)}
+                    />
+                    <input
+                      style={{ flex: "1 1 0" }}
+                      placeholder="步进"
+                      value={row.step}
+                      onChange={(e) => patchAxis(i, "step", e.target.value)}
+                    />
+                    <button className="ghost" title="删除该参数轴" onClick={() => removeAxis(i)}>
+                      ×
+                    </button>
+                  </div>
+                  {row.name.trim() !== "" && (
+                    <p className="muted small" style={{ margin: "0.2rem 0 0" }}>
+                      {row.name.trim()} = {values.length > 0 ? values.join(", ") : "—"}
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+            <button className="ghost" style={{ alignSelf: "flex-start" }} onClick={addAxis}>
+              + 添加参数轴
+            </button>
+          </div>
           <Field label="样本内比例" hint="0.05~0.95，空则全样本">
             <input
               value={splitText}
