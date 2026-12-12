@@ -97,6 +97,7 @@ impl LiveEngine {
                 Err(e) => {
                     tracing::error!(instance = %slot.name, error = %e, "策略实例初始化失败，已停用");
                     slot.enabled = false;
+                    slot.last_error = Some(e.to_string());
                 }
             }
         }
@@ -140,7 +141,7 @@ impl LiveEngine {
             counters.mark_delivery();
         }
         let result = match event {
-            Event::Bar(bar) => self.on_bar(&bar),
+            Event::Bar(bar) => self.on_bar(&bar, self.config.bar_period),
             Event::Tick(tick) => self.on_tick(&tick),
             Event::OrderUpdate(update) => self.on_order_update(update),
             Event::Trade(trade) => self.on_trade(&trade),
@@ -153,7 +154,14 @@ impl LiveEngine {
         result
     }
 
-    pub(super) fn on_bar(&mut self, bar: &Bar) -> Result<()> {
+    /// 分钟线驱动。
+    ///
+    /// `period` 是该 bar 的合成周期：多周期合成后同一合约会同时闭合 1m 与 5m，
+    /// 只有与本会话驱动周期一致的 bar 才进入策略，避免一根 5m 内触发 5 次。
+    pub(super) fn on_bar(&mut self, bar: &Bar, period: Timeframe) -> Result<()> {
+        if period != self.config.bar_period {
+            return Ok(());
+        }
         self.enter_day(bar.trading_day);
         self.now = Some(bar.dt);
         // GTD 到期检查（bar 回放模式）：过期活动单走正常撤单流程。
@@ -175,6 +183,10 @@ impl LiveEngine {
         let positions = self.book.positions();
         let account = self.book.account();
         for slot in &mut self.slots {
+            // 未订阅该合约的实例连指标都不更新：否则脚本读到别的合约的价格。
+            if !slot.accepts(&bar.instrument) {
+                continue;
+            }
             slot.ctx.begin_bar(bar, &positions, account);
         }
         self.sync_strategy_orders();
@@ -183,12 +195,13 @@ impl LiveEngine {
         let mut requests: Vec<(u64, OrderRequest)> = Vec::new();
         let mut cancels: Vec<OrderId> = Vec::new();
         for slot in self.slots.iter_mut() {
-            if !slot.enabled {
+            if !slot.enabled || !slot.accepts(&bar.instrument) {
                 continue;
             }
             if let Err(e) = slot.strategy.on_bar(&mut slot.ctx, bar) {
                 tracing::error!(instance = %slot.name, error = %e, "策略实例 on_bar 出错，已自动停用");
                 slot.enabled = false;
+                slot.last_error = Some(e.to_string());
                 continue;
             }
             slot.last_active = Some(bar.dt);
@@ -238,6 +251,9 @@ impl LiveEngine {
         let positions = self.book.positions();
         let account = self.book.account();
         for slot in &mut self.slots {
+            if !slot.accepts(&tick.instrument) {
+                continue;
+            }
             slot.ctx.begin_tick(tick, &positions, account);
         }
         self.sync_strategy_orders();
@@ -246,12 +262,13 @@ impl LiveEngine {
         let mut requests: Vec<(u64, OrderRequest)> = Vec::new();
         let mut cancels: Vec<OrderId> = Vec::new();
         for slot in self.slots.iter_mut() {
-            if !slot.enabled {
+            if !slot.enabled || !slot.accepts(&tick.instrument) {
                 continue;
             }
             if let Err(e) = slot.strategy.on_tick(&mut slot.ctx, tick) {
                 tracing::error!(instance = %slot.name, error = %e, "策略实例 on_tick 出错，已自动停用");
                 slot.enabled = false;
+                slot.last_error = Some(e.to_string());
                 continue;
             }
             slot.last_active = Some(tick.dt);
@@ -333,7 +350,11 @@ impl LiveEngine {
         let slot_id = self.order_slot.get(&update.order_id).copied().unwrap_or(0);
         if slot_id > 0 {
             if let Some(slot) = self.slots.iter_mut().find(|s| s.id == slot_id) {
-                let _ = slot.strategy.on_order(&mut slot.ctx, &update);
+                if let Err(e) = slot.strategy.on_order(&mut slot.ctx, &update) {
+                    tracing::error!(instance = %slot.name, error = %e, "策略实例 on_order 出错，已自动停用");
+                    slot.enabled = false;
+                    slot.last_error = Some(e.to_string());
+                }
                 for message in slot.ctx.take_logs() {
                     tracing::info!(ts = %update.ts, instance = %slot.name, "{message}");
                 }
@@ -347,7 +368,11 @@ impl LiveEngine {
         let slot_id = self.order_slot.get(&trade.order_id).copied().unwrap_or(0);
         if slot_id > 0 {
             if let Some(slot) = self.slots.iter_mut().find(|s| s.id == slot_id) {
-                let _ = slot.strategy.on_trade(&mut slot.ctx, trade);
+                if let Err(e) = slot.strategy.on_trade(&mut slot.ctx, trade) {
+                    tracing::error!(instance = %slot.name, error = %e, "策略实例 on_trade 出错，已自动停用");
+                    slot.enabled = false;
+                    slot.last_error = Some(e.to_string());
+                }
                 for message in slot.ctx.take_logs() {
                     tracing::info!(ts = %trade.ts, instance = %slot.name, "{message}");
                 }

@@ -4,6 +4,7 @@ import type {
   BacktestResult,
   OptimizeRequest,
   OptimizeResponse,
+  ScriptParamSpec,
   StrategyInfo,
 } from "../types";
 
@@ -12,8 +13,14 @@ export const strategyApi = {
   listStrategies: () => invoke<StrategyInfo[]>("list_strategies"),
   readStrategy: (name: string) => invoke<string>("read_strategy", { name }),
   saveStrategy: (name: string, source: string) => invoke<void>("save_strategy", { name, source }),
+  /** 脚本顶层 `params` 的声明（名称/类型/默认值）：参数表单据此决定控件类型。 */
+  strategyParamSchema: (name: string) =>
+    invoke<ScriptParamSpec[]>("strategy_param_schema", { name }),
 
   runBacktest: (req: BacktestRequest) => invoke<BacktestResult>("run_backtest", { req }),
+  /** 一键回测：直接用编辑器内容编译运行，不写 strategies/。 */
+  runBacktestSource: (req: BacktestRequest, source: string) =>
+    invoke<BacktestResult>("run_backtest_source", { req, source }),
   /** 请求中止正在运行的回测，引擎在下一个进度点返回取消错误。 */
   cancelBacktest: () => invoke<void>("cancel_backtest"),
   runOptimize: (req: OptimizeRequest) => invoke<OptimizeResponse>("run_optimize", { req }),

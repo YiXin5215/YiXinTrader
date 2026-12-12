@@ -1,7 +1,7 @@
 // MACD 趋势跟随（脚本策略模板）
 // DIF 上穿 DEA 且柱状图为正时做多；下穿时平多并反手做空。
 let params = #{
-    instrument: "rb",
+    instrument: "SHFE.rb",
     fast: 12,
     slow: 26,
     signal: 9,

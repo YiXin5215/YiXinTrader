@@ -665,7 +665,7 @@ mod tests {
         let after = rec.stats().unwrap();
         assert_eq!(after.len(), 1);
         assert_eq!(after[0].ticks, 3);
-        assert_eq!(after[0].instrument, "rb2601");
+        assert_eq!(after[0].instrument, "SHFE.rb2601");
         assert_eq!(rec.day_stats(day).unwrap().len(), 1);
     }
 }

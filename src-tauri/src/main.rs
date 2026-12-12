@@ -6,12 +6,12 @@ use std::sync::Arc;
 
 use tauri::Manager;
 use yixin_app::modules::StrategyFactoryRegistry;
-use yixintrader::{AppState, Product};
+use yixintrader::AppState;
 
 fn main() {
     let mut registry = StrategyFactoryRegistry::new();
     registry.install(yixin_mod_strategy_trading::StrategyTradingModule);
-    let state = AppState::new(Arc::new(registry), Product::STRATEGY);
+    let state = AppState::new(Arc::new(registry));
     yixintrader::init(&state);
 
     tauri::Builder::default()

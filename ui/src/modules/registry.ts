@@ -1,32 +1,27 @@
-import type { AppModule, ModuleDef, ModuleGroup, ProductKind } from "./types";
-import { deskModule, tradingModule, dataModule, productModule, settingsModule } from "./base";
+import type { AppModule, ModuleDef, ModuleGroup } from "./types";
+import {
+  deskModule,
+  accountModule,
+  riskModule,
+  dataModule,
+  productModule,
+  settingsModule,
+} from "./base";
 import { strategyModule, backtestModule, optimizeModule } from "./strategy-trading";
-import { spreadModule } from "./arbitrage";
 
 /**
- * 策略交易应用（YiXinTrader）的页面清单，只保留 CTA 策略交易，不含套利。
- * 顺序即导航顺序与 Alt 编号。
+ * 页面清单，顺序即导航顺序与 Alt 编号。
  *
  * 带 `module` 字段的页面由后端装配结果控制：壳层安装某个模块后，
  * `list_modules` 会返回其名字，这里才显示对应页面。
  */
-const STRATEGY_DEFS: ModuleDef[] = [
+const DEFS: ModuleDef[] = [
   deskModule,
-  tradingModule,
+  accountModule,
+  riskModule,
   strategyModule,
   backtestModule,
   optimizeModule,
-  dataModule,
-  productModule,
-  settingsModule,
-];
-
-/**
- * 套利交易应用的页面清单：只保留套利工作台与基础页。
- * 交易台、账户风控、策略/回测/优化属于策略交易应用，不在此出现。
- */
-const ARBITRAGE_DEFS: ModuleDef[] = [
-  spreadModule,
   dataModule,
   productModule,
   settingsModule,
@@ -36,10 +31,9 @@ function withHint(list: ModuleDef[]): AppModule[] {
   return list.map((module, index) => ({ ...module, hint: `Alt+${index + 1}` }));
 }
 
-/** 按产品挑选用页面清单，再按后端已装配模块过滤；未声明 `module` 的基础页始终显示。 */
-export function resolveModules(enabled: string[], product: ProductKind = "strategy"): AppModule[] {
-  const defs = product === "arbitrage" ? ARBITRAGE_DEFS : STRATEGY_DEFS;
-  return withHint(defs.filter((m) => !m.module || enabled.includes(m.module)));
+/** 按后端已装配模块过滤；未声明 `module` 的基础页始终显示。 */
+export function resolveModules(enabled: string[]): AppModule[] {
+  return withHint(DEFS.filter((m) => !m.module || enabled.includes(m.module)));
 }
 
 /** 按分组归并（分组顺序由模块首次出现顺序决定）。 */

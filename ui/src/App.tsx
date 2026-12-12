@@ -5,10 +5,10 @@ import { Icon } from "./icons";
 import { applyStoredTheme, useTheme } from "./theme";
 import { useMarketSync } from "./hooks/useMarketFeed";
 import type { AppInfo, InstrumentSpec, StrategyInfo } from "./types";
-import { ErrorBanner, ErrorBoundary, Kbd, PageLoading } from "./ui";
+import { ErrorBanner, ErrorBoundary, Kbd, PageLoading, useFocusTrap } from "./ui";
 import { AccountManager } from "./components/AccountManager";
 import { currentModule, groupModules, resolveModules } from "./modules/registry";
-import type { AppModule, ProductKind } from "./modules/types";
+import type { AppModule } from "./modules/types";
 
 applyStoredTheme();
 
@@ -21,8 +21,8 @@ interface FocusRequest {
   nonce: number;
 }
 
-export default function App({ product = "strategy" }: { product?: ProductKind }) {
-  const [tab, setTab] = useState(product === "arbitrage" ? "spread" : "desk");
+export default function App() {
+  const [tab, setTab] = useState("desk");
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [instruments, setInstruments] = useState<InstrumentSpec[]>([]);
   const [strategies, setStrategies] = useState<StrategyInfo[]>([]);
@@ -42,6 +42,8 @@ export default function App({ product = "strategy" }: { product?: ProductKind })
   const [helpOpen, setHelpOpen] = useState(false);
 
   const { theme, toggleTheme } = useTheme();
+  // 快捷键弹窗是页内浮层：打开时锁住焦点，关闭后回到顶栏按钮。
+  const helpRef = useFocusTrap<HTMLDivElement>(helpOpen);
 
   // 行情数据层在模块级 store 中维护：App 只做接线，不订阅 tick，
   // 因此实时推送不会牵动整个应用重渲染；页面各自按需订阅所需切片。
@@ -51,10 +53,10 @@ export default function App({ product = "strategy" }: { product?: ProductKind })
     focus,
   });
 
-  // 页面清单由后端装配结果与产品形态共同决定：装/卸模块只需改壳层，前端自动跟随。
+  // 页面清单由后端装配结果决定：装/卸模块只需改壳层，前端自动跟随。
   const modules = useMemo(
-    () => resolveModules(enabledModules ?? [], product),
-    [enabledModules, product],
+    () => resolveModules(enabledModules ?? []),
+    [enabledModules],
   );
   const navGroups = useMemo(() => groupModules(modules), [modules]);
 
@@ -64,8 +66,7 @@ export default function App({ product = "strategy" }: { product?: ProductKind })
         const [appInfo, specs, scripts, enabled] = await Promise.all([
           api.appInfo(),
           api.listInstruments(),
-          // 策略源码命令只在策略端编译；套利端直接给空清单。
-          product === "strategy" ? api.listStrategies() : Promise.resolve([] as StrategyInfo[]),
+          api.listStrategies(),
           api.listModules().catch(() => [] as string[]),
         ]);
         setInfo(appInfo);
@@ -77,7 +78,7 @@ export default function App({ product = "strategy" }: { product?: ProductKind })
         setError(errorText(e));
       }
     })();
-  }, [product]);
+  }, []);
 
   // 模块被卸载后，当前页可能已不存在：回到第一个可用页面。
   useEffect(() => {
@@ -165,43 +166,27 @@ export default function App({ product = "strategy" }: { product?: ProductKind })
       .catch(() => undefined);
   }, [source]);
 
-  const goToInstrument = useCallback(
-    (code: string) => {
-      setFocus({ code, nonce: Date.now() });
-      // 策略端有交易台；套利端没有交易台，跳到套利工作台查看行情。
-      setTab(product === "arbitrage" ? "spread" : "desk");
-      setNavOpen(false);
-    },
-    [product],
-  );
+  const goToInstrument = useCallback((code: string) => {
+    setFocus({ code, nonce: Date.now() });
+    setTab("desk");
+    setNavOpen(false);
+  }, []);
 
   const picking = !sourcePicked;
   const current = currentModule(modules, tab);
   const sourceLabel = source === LOCAL ? "仅本地数据" : source || "默认环境";
-  // 两个产品共用一套界面：策略端为 YiXinTrader（CTA），套利端为 YiXinArbitrage。
-  const brandTitle = product === "arbitrage" ? "YiXinArbitrage" : "YiXinTrader";
-  const brandSub = product === "arbitrage" ? "ARBITRAGE TERMINAL" : "CTA TERMINAL";
-  const crumbRoot = product === "arbitrage" ? "YiXinArbitrage" : "YiXinTrader";
-  // 快捷键帮助：套利端没有交易台，过滤掉交易台专用按键。
-  const shortcuts: [string, string][] =
-    product === "arbitrage"
-      ? [
-          ["Ctrl / ⌘ + K", "搜索合约与页面"],
-          ["Alt + 1…0", "切换功能页"],
-          ["滚轮 / 拖拽", "图表缩放 / 平移"],
-          ["?", "打开/关闭本帮助"],
-        ]
-      : [
-          ["Ctrl / ⌘ + K", "搜索合约与页面"],
-          ["Alt + 1…0", "切换功能页"],
-          ["B", "交易台：买开"],
-          ["S", "交易台：卖开"],
-          ["M / L", "交易台：市价 / 限价"],
-          ["Enter", "交易台：提交委托"],
-          ["滚轮 / 拖拽", "K 线缩放 / 平移"],
-          ["双击图表", "复位 K 线视图"],
-          ["?", "打开/关闭本帮助"],
-        ];
+  // 快捷键帮助：交易台专用按键只在当前页面生效，统一列在这里。
+  const shortcuts: [string, string][] = [
+    ["Ctrl / ⌘ + K", "搜索合约与页面"],
+    ["Alt + 1…0", "切换功能页"],
+    ["B", "交易台：买开"],
+    ["S", "交易台：卖开"],
+    ["M / L", "交易台：市价 / 限价"],
+    ["Enter", "交易台：提交委托"],
+    ["滚轮 / 拖拽", "K 线缩放 / 平移"],
+    ["双击图表", "复位 K 线视图"],
+    ["?", "打开/关闭本帮助"],
+  ];
 
   const switchTab = (key: string) => {
     setTab(key);
@@ -212,14 +197,18 @@ export default function App({ product = "strategy" }: { product?: ProductKind })
     <div
       className={`app ${navCollapsed ? "nav-collapsed" : ""} ${navOpen ? "nav-open" : ""}`}
     >
+      <a className="skip-link" href="#main-content">
+        跳到主要内容
+      </a>
+
       <aside className="sidebar">
         <div className="brand">
           <span className="brand-mark">
             <Icon name="logo" size={18} />
           </span>
           <div className="brand-text">
-            <h1>{brandTitle}</h1>
-            <small>{brandSub}</small>
+            <h1>YiXinTrader</h1>
+            <small>CTA TERMINAL</small>
           </div>
         </div>
 
@@ -264,7 +253,7 @@ export default function App({ product = "strategy" }: { product?: ProductKind })
 
       {navOpen && <div className="nav-mask" onClick={() => setNavOpen(false)} />}
 
-      <main className="main">
+      <main className="main" id="main-content" tabIndex={-1}>
         <header className="topbar">
           <div className="topbar-left">
             <button
@@ -282,7 +271,7 @@ export default function App({ product = "strategy" }: { product?: ProductKind })
               <Icon name="panel" size={17} />
             </button>
             <div className="crumb">
-              <span className="crumb-root">{crumbRoot}</span>
+              <span className="crumb-root">YiXinTrader</span>
               <span className="crumb-sep">/</span>
               <span className="crumb-now">{current.label}</span>
               <span className="crumb-hint">{current.hint}</span>
@@ -302,14 +291,14 @@ export default function App({ product = "strategy" }: { product?: ProductKind })
               <span className={`pill-dot ${info?.ctp ? "ok" : ""}`} />
               CTP {info?.ctp ? "已启用" : "未启用"}
             </span>
-            <span
+            <button
+              type="button"
               className="status-pill desktop-only"
               onClick={() => setSourcePicked(false)}
               title="行情与交易统一登录：点击切换行情源"
-              style={{ cursor: "pointer" }}
             >
               行情源 · {sourceLabel}
-            </span>
+            </button>
             <button className="icon-btn" onClick={toggleTheme} title={theme === "dark" ? "切换亮色主题" : "切换暗黑主题"}>
               <Icon name={theme === "dark" ? "sun" : "moon"} size={16} />
             </button>
@@ -319,14 +308,13 @@ export default function App({ product = "strategy" }: { product?: ProductKind })
           </div>
         </header>
 
-        {/* 仅交易台铺满视口、面板内部滚动；其余页面（含套利页）整页滚动 */}
+        {/* 仅交易台铺满视口、面板内部滚动；其余页面整页滚动 */}
         <div className={`page-scroll ${tab === "desk" ? "page-scroll-desk" : ""}`}>
           {error && <ErrorBanner message={error} onClose={() => setError("")} />}
           <Suspense fallback={<PageLoading />}>
             <div className="page" key={tab}>
               <ErrorBoundary label="该页面">
                 {current.render({
-                  product,
                   source: source === LOCAL ? undefined : source,
                   instruments,
                   strategies,
@@ -350,7 +338,15 @@ export default function App({ product = "strategy" }: { product?: ProductKind })
 
       {helpOpen && (
         <div className="modal-mask" onClick={() => setHelpOpen(false)}>
-          <div className="modal help-modal" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+          <div
+            className="modal help-modal"
+            ref={helpRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="快捷键"
+            tabIndex={-1}
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="modal-title-row">
               <h2>快捷键</h2>
               <button className="icon-btn" onClick={() => setHelpOpen(false)} aria-label="关闭">
@@ -391,6 +387,7 @@ function CommandPalette({
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const trapRef = useFocusTrap<HTMLDivElement>();
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -427,14 +424,22 @@ function CommandPalette({
 
   return (
     <div className="modal-mask palette-mask" onClick={onClose}>
-      <div className="palette" role="dialog" aria-modal="true" aria-label="命令面板" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="palette"
+        ref={trapRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="命令面板"
+        tabIndex={-1}
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="palette-input">
           <Icon name="search" size={16} />
           <input
             ref={inputRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="输入合约代码（rb2601）或页面名称…"
+            placeholder="输入合约代码（SHFE.rb2601）或页面名称…"
             onKeyDown={(e) => {
               if (e.key === "Escape") onClose();
               if (e.key === "ArrowDown") {

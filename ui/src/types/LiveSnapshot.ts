@@ -65,4 +65,8 @@ algos: Array<AlgoView>,
 /**
  * 按标的期货聚合的组合希腊字母。
  */
-portfolio_greeks: Array<PortfolioGreeks>, };
+portfolio_greeks: Array<PortfolioGreeks>, 
+/**
+ * 本会话实际驱动策略的 K 线周期；`tick` 表示逐笔驱动。
+ */
+bar_period: string, };

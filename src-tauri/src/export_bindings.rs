@@ -106,16 +106,13 @@ mod tests {
             yixin_engine::MonteCarloStats,
         }
 
-        // yixin-app（20）
+        // yixin-app（21）
         export_all! { cfg;
             yixin_app::BacktestRequest,
             yixin_app::SessionRequest,
-            yixin_app::SpreadPreviewRequest,
-            yixin_app::SpreadPoint,
-            yixin_app::SpreadLatest,
-            yixin_app::SpreadPreview,
             yixin_app::StrategyRef,
             yixin_app::StrategyInstanceSpec,
+            yixin_app::ScriptParamSpec,
             yixin_app::OptimizeRequest,
             yixin_app::OptimizeResponse,
             yixin_app::DataResponse,
@@ -156,24 +153,24 @@ mod tests {
             yixin_gateway_ctp::TdSnapshot,
         }
 
-        // src-tauri（15，commands 子模块私有但条目在 crate 根 re-export）
+        // src-tauri（15，commands 子模块私有但条目在 commands 根 re-export）
         export_all! { cfg;
-            crate::AppInfo,
-            crate::OptionGreeks,
-            crate::ProductView,
-            crate::MarketBar,
-            crate::MarketView,
-            crate::MarketQuote,
-            crate::MdTick,
-            crate::PriceLevel,
-            crate::MdBar,
-            crate::MdStatus,
-            crate::AccountInfo,
-            crate::TradingSnapshot,
-            crate::TradingPoll,
-            crate::CloseReport,
-            crate::ManualOrder,
-            crate::DataChanged,
+            crate::commands::AppInfo,
+            crate::commands::OptionGreeks,
+            crate::commands::ProductView,
+            crate::commands::MarketBar,
+            crate::commands::MarketView,
+            crate::commands::MarketQuote,
+            crate::commands::MdTick,
+            crate::commands::PriceLevel,
+            crate::commands::MdBar,
+            crate::commands::MdStatus,
+            crate::commands::AccountInfo,
+            crate::commands::TradingSnapshot,
+            crate::commands::TradingPoll,
+            crate::commands::CloseReport,
+            crate::commands::ManualOrder,
+            crate::commands::DataChanged,
         }
     }
 }

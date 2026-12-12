@@ -396,6 +396,6 @@ price_limit_pct = 0.07
         let w: Wrapper = toml::from_str(src).unwrap();
         assert_eq!(w.instrument.len(), 1);
         assert_eq!(w.instrument[0].session.len(), 4);
-        assert_eq!(w.instrument[0].id.to_string(), "rb");
+        assert_eq!(w.instrument[0].id.to_string(), "SHFE.rb");
     }
 }

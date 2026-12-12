@@ -125,7 +125,7 @@ pub struct OrderRequest {
     pub valid_until: Option<NaiveDateTime>,
     pub qty: i64,
     pub order_type: OrderType,
-    /// 归属套利组合 ID（前端标签，仅本地组账本归集用）；普通单为空。
+    /// 归属组合 ID（前端标签，仅本地组账本归集用）；普通单为空。
     #[serde(default)]
     pub combo: Option<String>,
     /// 归属算法单 ID（本地 TWAP/POV 父单的子单标记）；普通单为空。

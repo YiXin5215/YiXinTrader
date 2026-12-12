@@ -6,6 +6,7 @@
 
 use std::collections::HashMap;
 
+use yixin_core::ParamValue;
 use yixin_strategy::Strategy;
 
 use crate::dto::StrategyRef;
@@ -18,11 +19,13 @@ pub trait StrategyFactory: Send + Sync {
     fn kinds(&self) -> &'static [&'static str];
 
     /// 构建策略；不归本工厂管时返回 `Ok(None)`，让注册表继续询问下一个工厂。
+    ///
+    /// 参数是类型化的：内置策略只取数值项，脚本策略同时能拿到文本参数。
     fn build(
         &self,
         spec: &StrategyRef,
         instrument: &str,
-        params: &HashMap<String, f64>,
+        params: &HashMap<String, ParamValue>,
         paths: &AppPaths,
     ) -> AppResult<Option<Box<dyn Strategy>>>;
 
@@ -74,7 +77,7 @@ impl StrategyFactoryRegistry {
         &self,
         spec: &StrategyRef,
         instrument: &str,
-        params: &HashMap<String, f64>,
+        params: &HashMap<String, ParamValue>,
         paths: &AppPaths,
     ) -> AppResult<Box<dyn Strategy>> {
         let kind = spec.kind();

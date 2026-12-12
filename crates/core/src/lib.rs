@@ -13,12 +13,14 @@ pub mod instrument;
 pub mod money;
 pub mod option;
 pub mod order;
+pub mod param;
 pub mod position;
 pub mod price;
 pub mod router;
 pub mod spec;
 pub mod tick;
 pub mod time;
+pub mod timeframe;
 pub mod trade;
 
 pub use account::Account;
@@ -38,10 +40,12 @@ pub use option::{
 pub use order::{
     Direction, Offset, Order, OrderId, OrderRequest, OrderStatus, OrderType, OrderUpdate,
 };
+pub use param::ParamValue;
 pub use position::{Position, Side};
 pub use price::Price;
 pub use router::{OrderRouter, RouterError};
 pub use spec::{CommissionRate, InstrumentSpec, Session, SpecSource};
 pub use tick::{DepthLevel, Tick};
 pub use time::{TradingCalendar, from_ymd_i32, ymd_i32};
+pub use timeframe::{Timeframe, floor_to_minutes};
 pub use trade::Trade;

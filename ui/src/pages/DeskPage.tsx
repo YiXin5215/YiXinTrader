@@ -325,7 +325,7 @@ export default function DeskPage({
   const [picked, setPicked] = useState<{ value: number; nonce: number } | null>(null);
   const [interval, setIntervalMs] = useState(60);
   const [form, setForm] = useState<BacktestFormState>(() =>
-    defaultForm("rb2601", "1d", strategies),
+    defaultForm("SHFE.rb2601", "1d", strategies),
   );
   const [sessionOpen, setSessionOpen] = useState(false);
   /** 已保存实例的合约：「通道与订阅」弹窗里展示自动订阅清单。 */
@@ -755,7 +755,7 @@ export default function DeskPage({
         market: true,
         order_type: "market",
         stop_price: null,
-        // 反手是账户级操作，不归属任何套利组合。
+        // 反手是账户级操作，不归属任何组合。
         combo: null,
       });
       setNote(id === null ? "反手开仓被风控拒绝" : `反手已提交：单号 ${id}`);
@@ -819,6 +819,9 @@ export default function DeskPage({
   };
 
   const lastPrices = snap?.last_prices ?? {};
+  // 合约名称统一取行情数据模块的规格；缺规格时只显示代码。
+  const formSpec = form.instrument ? marketApi.specOf(form.instrument) : undefined;
+  const selectedSpec = selected ? marketApi.specOf(selected.instrument) : undefined;
 
   return (
     <div className="desk">
@@ -863,7 +866,7 @@ export default function DeskPage({
             title={health.checks.map((c) => `${c.name}：${c.detail}`).join("\n")}
           >
             <span
-              className={`tag ${health.overall === "error" ? "down" : health.overall === "warn" ? "" : "up"}`}
+              className={`tag ${health.overall === "error" ? "bad" : health.overall === "warn" ? "" : "ok"}`}
             >
               自检 {health.overall === "ok" ? "正常" : health.overall === "warn" ? "警告" : "错误"}
             </span>
@@ -872,6 +875,7 @@ export default function DeskPage({
         {isCtp && <GatewayStatus health={gateway?.health} />}
         <span className="session-meta">
           标的 <b className="mono">{form.instrument || "-"}</b>
+          {formSpec && <span className="muted small"> · {formSpec.name}</span>}
         </span>
         <span className="session-meta">
           周期 <b>{periodLabel(form.period)}</b>
@@ -960,7 +964,7 @@ export default function DeskPage({
               <input
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
-                placeholder="添加合约，如 rb2601"
+                placeholder="添加合约，如 SHFE.rb2601"
                 aria-label="添加自选合约"
               />
               <button type="submit" title="添加并订阅">
@@ -1019,7 +1023,7 @@ export default function DeskPage({
             </button>
             {live && (
               <span
-                className={`tag ${mdStale ? "down" : ""}`}
+                className={`tag ${mdStale ? "bad" : ""}`}
                 title="延迟 = 本地接收时刻 − tick 时间戳；右侧为距上一条 tick 的秒数"
               >
                 {mdStale
@@ -1133,9 +1137,12 @@ export default function DeskPage({
               onBatchCancel={(scope) => void batchCancel(scope)}
               batchInstrument={selected?.instrument ?? null}
               toPrice={toPrice}
+              specOf={marketApi.specOf}
             />
           )}
-          {bottom === "fills" && <FillsTable fills={fills} toPrice={toPrice} />}
+          {bottom === "fills" && (
+            <FillsTable fills={fills} toPrice={toPrice} specOf={marketApi.specOf} />
+          )}
         </Card>
       </div>
 
@@ -1149,6 +1156,7 @@ export default function DeskPage({
         <div className="row gap" style={{ alignItems: "flex-end", flexWrap: "wrap" }}>
           <Field label="合约">
             <span className="mono">{selected?.instrument ?? "-"}</span>
+            {selectedSpec && <span className="muted small"> · {selectedSpec.name}</span>}
           </Field>
           <Field label="方向">
             <select value={algoSide} onChange={(e) => setAlgoSide(e.target.value as "long" | "short")}>
@@ -1224,14 +1232,14 @@ export default function DeskPage({
             <table>
               <thead>
                 <tr>
-                  <th>父单</th>
-                  <th>合约</th>
-                  <th>类型</th>
-                  <th>方向/开平</th>
-                  <th>进度</th>
-                  <th>均价</th>
-                  <th>状态</th>
-                  <th>操作</th>
+                  <th scope="col">父单</th>
+                  <th scope="col">合约</th>
+                  <th scope="col">类型</th>
+                  <th scope="col">方向/开平</th>
+                  <th scope="col">进度</th>
+                  <th scope="col">均价</th>
+                  <th scope="col">状态</th>
+                  <th scope="col">操作</th>
                 </tr>
               </thead>
               <tbody>
@@ -1250,7 +1258,12 @@ export default function DeskPage({
                   return (
                     <tr key={a.id}>
                       <td className="mono">#{a.id}</td>
-                      <td className="mono">{a.instrument}</td>
+                      <td>
+                        <span className="mono">{a.instrument}</span>
+                        {marketApi.specOf(a.instrument) && (
+                          <span className="muted small"> · {marketApi.specOf(a.instrument)!.name}</span>
+                        )}
+                      </td>
                       <td>{kindText}</td>
                       <td>
                         {a.side === "long" ? "买" : "卖"} / {a.offset === "open" ? "开" : "平"}
@@ -1330,6 +1343,9 @@ export default function DeskPage({
                 {subscribeItems.map((item) => (
                   <span className="tag" key={item.code} title={`来源：${item.origin}`}>
                     <span className="mono">{item.code}</span>
+                    {marketApi.specOf(item.code) && (
+                      <span className="muted small"> · {marketApi.specOf(item.code)!.name}</span>
+                    )}
                     <span className="muted small"> · {item.origin}</span>
                   </span>
                 ))}

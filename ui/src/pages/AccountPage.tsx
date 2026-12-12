@@ -1,0 +1,162 @@
+import { useState } from "react";
+import { api } from "../api";
+import { OrderJournalPanel } from "../components/trading/OrderJournalPanel";
+import {
+  AccountStrip,
+  EquityCostPanel,
+  ReconcilePanel,
+  SESSION_TEXT,
+} from "../components/Trading";
+import { PositionHistory } from "../components/PositionHistory";
+import { useLiveSession } from "../hooks/useLiveSession";
+import { errorText, money } from "../format";
+import type { InstrumentSpec, ReconcileReport } from "../types";
+import { Card, ErrorBanner, Tabs } from "../ui";
+
+/** 页内分区：账户总览、交易记录、对账与持仓；各区块常驻，切换不丢筛选状态。 */
+type Zone = "overview" | "journal" | "history";
+
+/** 账户：资金、净值归因、交易记录、柜台对账与持仓历史；风险指标与告警在风控页，下单与启停在交易台。 */
+export default function AccountPage({
+  source,
+  onPickSource,
+  instruments,
+}: {
+  /** 右上角行情源，行情与交易统一使用；undefined 表示仅本地数据。 */
+  source?: string;
+  onPickSource?: () => void;
+  instruments: InstrumentSpec[];
+}) {
+  const { snap, running, sessionMode, gateway, error, setError, isCtp, accountView } =
+    useLiveSession();
+  const [reconcile, setReconcile] = useState<ReconcileReport | null>(null);
+  const [reconciling, setReconciling] = useState(false);
+  const [zone, setZone] = useState<Zone>("overview");
+
+  const runReconcile = async () => {
+    setReconciling(true);
+    setError("");
+    try {
+      setReconcile(await api.reconcileNow());
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setReconciling(false);
+    }
+  };
+
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <h1>账户</h1>
+          <p>
+            资金、净值归因、交易记录、柜台对账与持仓历史；实时风险指标、告警与熔断判据在风控页查看，
+            阈值在设置页的 [risk] / [monitor] 段调整，下单与会话启停在交易台。
+          </p>
+        </div>
+        <div className="row gap">
+          <span className={`tag ${running ? "ok" : ""}`}>
+            {running ? `运行中·${sessionMode === "ctp" ? "CTP" : "模拟盘"}` : "未运行"}
+          </span>
+          <span className="tag" title="行情与交易统一使用右上角行情源">
+            {source || "仅本地数据"}
+          </span>
+          {onPickSource && !running && (
+            <button className="ghost" onClick={onPickSource} title="在右上角切换行情源">
+              切换行情源
+            </button>
+          )}
+        </div>
+      </div>
+
+      <AccountStrip
+        account={accountView}
+        trades={snap?.trades}
+        tradingDay={snap?.trading_day ?? gateway?.trading_day}
+        halted={snap?.halted}
+        haltReason={snap?.halt_reason}
+        alerts={snap?.alerts}
+        riskStats={snap?.risk_stats}
+      />
+
+      {error && <ErrorBanner message={error} onClose={() => setError("")} />}
+      {isCtp && (
+        <>
+          {running && gateway?.health && gateway.health.state !== "ready" && (
+            <div className="banner error">
+              <span>
+                柜台连接异常（{SESSION_TEXT[gateway.health.state]}），已暂停开仓
+                {gateway.health.last_error ? `：${gateway.health.last_error}` : ""}
+              </span>
+            </div>
+          )}
+          {running && gateway?.health?.query_stale && (
+            <div className="banner error">
+              <span>柜台查询超时，资金/持仓数据可能过期，已暂停开仓</span>
+            </div>
+          )}
+        </>
+      )}
+
+      <div className="trading-tabsbar">
+        <Tabs
+          value={zone}
+          onChange={setZone}
+          items={[
+            { key: "overview", label: "账户总览" },
+            { key: "journal", label: "交易记录" },
+            { key: "history", label: "对账与持仓" },
+          ]}
+        />
+        <div className="trading-tabsbar-actions">
+          <span className="tag" title="资金条按柜台口径，风险指标按引擎账本">
+            {isCtp ? "柜台账本" : "本地账本"}
+          </span>
+          {snap && (
+            <span className="tag" title="日内亏损进度的分母基准（权益 − 日初权益）">
+              日内基准·{money(snap.day_start_equity)}
+            </span>
+          )}
+        </div>
+      </div>
+
+      <div className="trading-zone-panel" hidden={zone !== "overview"}>
+        <Card
+          dense
+          title="实盘净值与成本归因"
+          subtitle="按交易日采样 · 已实现与手续费来自成交回报"
+        >
+          <EquityCostPanel curve={snap?.equity_curve ?? []} costs={snap?.costs} />
+        </Card>
+      </div>
+
+      <div className="trading-zone-panel" hidden={zone !== "journal"}>
+        <Card
+          dense
+          title="交易记录"
+          subtitle="读盘归档，会话未运行也可查；成交按 TradeID 去重，委托事件每次状态变化一行"
+        >
+          <OrderJournalPanel
+            instruments={instruments}
+            currentAccount={sessionMode === "paper" ? "模拟盘" : null}
+          />
+        </Card>
+      </div>
+
+      <div className="trading-zone-panel" hidden={zone !== "history"}>
+        {isCtp && (
+          <Card title="账本对账" subtitle="本地影子账本 vs 柜台真账本；只读比对，不自动改单">
+            <ReconcilePanel
+              report={reconcile}
+              onRun={() => void runReconcile()}
+              busy={reconciling}
+              instruments={instruments}
+            />
+          </Card>
+        )}
+        <PositionHistory instruments={instruments} />
+      </div>
+    </>
+  );
+}

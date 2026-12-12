@@ -1,7 +1,7 @@
 // 布林带均值回归（脚本策略模板）
 // 收盘跌破下轨且 RSI 超卖做多，回到中轨平仓；上轨 + 超买对称做空。
 let params = #{
-    instrument: "rb",
+    instrument: "SHFE.rb",
     period: 20,
     k: 2.0,
     rsi_period: 14,

@@ -14,31 +14,8 @@ use yixin_gateway_ctp::MdGateway;
 use yixin_mod_strategy_trading::StrategyService;
 use yixin_mod_strategy_trading::{BacktestService, TradingService};
 
-/// 产品元信息：两个应用壳共用同一套服务，仅品牌与配置档案不同。
-#[derive(Debug, Clone, Copy)]
-pub struct Product {
-    pub id: &'static str,
-    pub name: &'static str,
-    /// 配置档案名；`None` 为策略交易端，沿用默认目录。
-    pub profile: Option<&'static str>,
-}
-
-impl Product {
-    pub const STRATEGY: Product = Product {
-        id: "strategy",
-        name: "CTA 策略交易",
-        profile: None,
-    };
-    pub const ARBITRAGE: Product = Product {
-        id: "arbitrage",
-        name: "套利交易",
-        profile: Some("arbitrage"),
-    };
-}
-
 pub struct AppState {
     pub(crate) paths: AppPaths,
-    pub(crate) product: Product,
     /// 策略工厂注册表：回测与实盘共用同一份模块装配结果。
     pub(crate) registry: Arc<StrategyFactoryRegistry>,
     pub(crate) config: Mutex<AppConfig>,
@@ -59,8 +36,8 @@ pub struct AppState {
 }
 
 impl AppState {
-    pub fn new(registry: Arc<StrategyFactoryRegistry>, product: Product) -> Self {
-        let paths = AppPaths::discover_for_gui(product.profile);
+    pub fn new(registry: Arc<StrategyFactoryRegistry>) -> Self {
+        let paths = AppPaths::discover_for_gui();
         let _ = paths.ensure_dirs();
         let config = AppConfig::load_or_default(paths.app_config_file()).unwrap_or_default();
         let calendar = load_calendar(paths.calendar_file()).unwrap_or_default();
@@ -78,7 +55,6 @@ impl AppState {
         yixin_core::install_global(counters.clone());
         AppState {
             paths,
-            product,
             registry,
             config: Mutex::new(config),
             hub,
@@ -90,10 +66,6 @@ impl AppState {
             last_tick_at: Arc::new(Mutex::new(None)),
             backtest_cancel: Arc::new(AtomicBool::new(false)),
         }
-    }
-
-    pub fn product(&self) -> Product {
-        self.product
     }
 
     pub fn paths(&self) -> &AppPaths {
@@ -134,17 +106,6 @@ impl AppState {
         StrategyService::new(self.paths.clone())
     }
 
-    /// 套利服务：复用同一份规格与日历，价差口径与回测一致。
-    #[cfg(feature = "arbitrage")]
-    pub(crate) fn arbitrage(&self) -> yixin_mod_arbitrage::ArbitrageService {
-        yixin_mod_arbitrage::ArbitrageService::with_calendar(
-            self.paths.clone(),
-            self.specs(),
-            self.config(),
-            self.calendar(),
-        )
-    }
-
     /// 品种规格写盘后热替换内存表，避免重启才能生效。
     pub(crate) fn reload_specs(&self) -> Result<(), String> {
         let path = self.paths.config_file("instruments.toml");
@@ -161,8 +122,12 @@ impl AppState {
         self.hub.apply_config(config);
     }
 
-    /// 会话启动的资金/滑点：映射逻辑在 `yixin_app::live_config`，壳层只传状态。
-    pub(crate) fn live_config_session(&self, req: &SessionRequest) -> LiveConfig {
+    /// 会话启动的资金/滑点与驱动周期：映射逻辑在 `yixin_app::live_config`，壳层只传状态。
+    pub(crate) fn live_config_session(
+        &self,
+        req: &SessionRequest,
+        bar_period: yixin_core::Timeframe,
+    ) -> LiveConfig {
         yixin_app::live_config(
             &self.config(),
             &self.paths,
@@ -170,6 +135,7 @@ impl AppState {
             &self.counters,
             req.initial_balance,
             req.slippage_ticks,
+            bar_period,
         )
     }
 

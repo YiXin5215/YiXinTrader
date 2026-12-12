@@ -10,13 +10,13 @@
 //! - [`PortfolioAdapter`]：把组合策略适配成普通 [`crate::Strategy`]，
 //!   引擎无需改动即可跑组合回测。
 //!
-//! 对齐口径沿用套利策略的「时间戳相等闸门」：默认只有全部订阅合约都在同一
+//! 对齐口径沿用「时间戳相等闸门」：默认只有全部订阅合约都在同一
 //! 时间戳上有 bar 时才回调，缺腿可观测（不静默用新旧混合数据）。
 
 use std::collections::{BTreeMap, HashMap};
 
 use chrono::{NaiveDate, NaiveDateTime};
-use yixin_core::{Bar, InstrumentId, OrderRequest, OrderType, Price};
+use yixin_core::{Bar, InstrumentId, OrderRequest, OrderType, OrderUpdate, Price, Trade};
 
 use crate::ctx::{PositionView, StrategyCtx};
 use crate::{Result, Strategy};
@@ -197,6 +197,16 @@ pub trait PortfolioStrategy: Send {
         Ok(())
     }
 
+    /// 委托状态变化；组合策略默认忽略，需要时按合约自行分发。
+    fn on_order(&mut self, _ctx: &mut PortfolioCtx, _update: &OrderUpdate) -> Result<()> {
+        Ok(())
+    }
+
+    /// 成交流水；组合策略默认忽略。
+    fn on_trade(&mut self, _ctx: &mut PortfolioCtx, _trade: &Trade) -> Result<()> {
+        Ok(())
+    }
+
     fn params(&self) -> HashMap<String, f64> {
         HashMap::new()
     }
@@ -288,6 +298,17 @@ impl<T: PortfolioStrategy> Strategy for PortfolioAdapter<T> {
     fn on_stop(&mut self, ctx: &mut StrategyCtx) -> Result<()> {
         let mut pctx = PortfolioCtx::new(ctx);
         self.strategy.on_stop(&mut pctx)
+    }
+
+    /// 组合层默认把委托回报转发给各腿脚本，脚本无需自己筛选合约。
+    fn on_order(&mut self, ctx: &mut StrategyCtx, update: &OrderUpdate) -> Result<()> {
+        let mut pctx = PortfolioCtx::new(ctx);
+        self.strategy.on_order(&mut pctx, update)
+    }
+
+    fn on_trade(&mut self, ctx: &mut StrategyCtx, trade: &Trade) -> Result<()> {
+        let mut pctx = PortfolioCtx::new(ctx);
+        self.strategy.on_trade(&mut pctx, trade)
     }
 
     fn params(&self) -> HashMap<String, f64> {

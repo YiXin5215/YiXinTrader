@@ -48,7 +48,7 @@ pub fn try_match(
 ///
 /// `participation <= 0` 表示不限制（全部成交），与旧行为一致；
 /// 正数表示单根 bar 最多吃掉该 bar 成交量的这个比例，剩余手数留到后续 bar。
-/// 套利双腿流动性不同，全额成交假设会把回测的价差收益系统性抬高。
+/// 多合约流动性不同，全额成交假设会把回测收益系统性抬高。
 pub fn try_match_with(
     order: &PendingOrder,
     bar: &Bar,
@@ -486,7 +486,7 @@ mod tests {
     #[test]
     fn instrument_id_type_is_used() {
         let id: InstrumentId = "SHFE.rb".parse().unwrap();
-        assert_eq!(id.to_string(), "rb");
+        assert_eq!(id.to_string(), "SHFE.rb");
     }
 
     fn pending(req: OrderRequest) -> PendingOrder {

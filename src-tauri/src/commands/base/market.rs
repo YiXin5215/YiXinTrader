@@ -251,7 +251,7 @@ pub(crate) fn get_market(
     })
 }
 
-/// 把用户输入的合约代码规范成 CTP 原生写法（`rb2601`/`MA605`/`IF2611`）。
+/// 把用户输入的合约代码规范成「交易所.合约」写法（`SHFE.rb2601`/`CZCE.MA605`）。
 #[tauri::command]
 pub(crate) fn normalize_instrument(instrument: String) -> Result<String, String> {
     instrument

@@ -2,6 +2,7 @@ import type {
   BacktestRequest,
   DatasetReadiness,
   InstrumentSpec,
+  ScriptParamSpec,
   SessionRequest,
   StrategyInfo,
 } from "./types";
@@ -11,10 +12,8 @@ import { api } from "./api";
 import { errorText } from "./format";
 import { Field } from "./ui";
 import { useDataRevision } from "./hooks/useDataRevision";
+import { ALL_PERIODS, useDatasets } from "./hooks/useDatasets";
 import { periodLabel } from "./watchlist";
-
-/** 回测/回放可选的 K 线周期；日线在前，符合默认习惯。 */
-const PERIOD_OPTIONS = ["1d", "1m", "5m", "15m", "30m", "1h", "1w", "1M"];
 
 export interface BacktestFormState {
   instrument: string;
@@ -26,6 +25,10 @@ export interface BacktestFormState {
   exit: number;
   lots: number;
   script: string;
+  /** 脚本已注册参数的逐项覆盖值（未填 = 用脚本默认）；仅 kind=script 时使用。 */
+  params: Record<string, string>;
+  /** 脚本参数的声明类型：`number` / `text`，决定覆盖值按数字还是文本透传。 */
+  paramKinds: Record<string, string>;
   from: string;
   to: string;
   initialBalance: string;
@@ -48,6 +51,8 @@ export function defaultForm(
     exit: 10,
     lots: 1,
     script: strategies[0]?.name ?? "",
+    params: {},
+    paramKinds: {},
     from: "",
     to: "",
     initialBalance: "",
@@ -56,14 +61,36 @@ export function defaultForm(
   };
 }
 
-/** 把表单里的 `fast=5, slow=20` 解析成参数覆盖。 */
-export function parseParams(text: string): Record<string, number> {
-  const out: Record<string, number> = {};
+/** 把表单里的 `fast=5, symbol=rb` 解析成参数覆盖：数字转 number，其余按文本。 */
+export function parseParams(text: string): Record<string, number | string> {
+  const out: Record<string, number | string> = {};
   for (const piece of text.split(/[,\n]/)) {
     const [k, v] = piece.split(/[=:]/).map((s) => s.trim());
     if (!k || !v) continue;
     const n = Number(v);
-    if (Number.isFinite(n)) out[k] = n;
+    out[k] = Number.isFinite(n) ? n : v;
+  }
+  return out;
+}
+
+/** 把逐参数输入框的值解析成覆盖：留空跳过，回落脚本默认。
+ *
+ * 文本参数（声明为 `text`）原样透传，避免 `"123"` 这类数字样子的合约被转成数字。
+ */
+export function parseParamsRecord(
+  record: Record<string, string>,
+  kinds: Record<string, string> = {},
+): Record<string, number | string> {
+  const out: Record<string, number | string> = {};
+  for (const [k, v] of Object.entries(record)) {
+    if (!k || v.trim() === "") continue;
+    const text = v.trim();
+    if (kinds[k] === "text") {
+      out[k] = text;
+      continue;
+    }
+    const n = Number(text);
+    out[k] = Number.isFinite(n) ? n : text;
   }
   return out;
 }
@@ -85,7 +112,11 @@ export function toRequest(form: BacktestFormState): BacktestRequest {
     slippage_ticks: form.slippage ? Number(form.slippage) : null,
     max_fill_participation: null,
     margin_discount: null,
-    params: parseParams(form.paramsText),
+    // 逐参数输入框优先于遗留的自由文本覆盖；留空项不覆盖、回落脚本默认值。
+    params: {
+      ...parseParams(form.paramsText),
+      ...parseParamsRecord(form.params, form.paramKinds),
+    },
     // 回测默认附带蒙特卡洛鲁棒性检验：样本量远小于 1000 次重采样成本可忽略。
     monte_carlo: true,
   };
@@ -112,7 +143,6 @@ export function BacktestForm({
   onChange,
   instruments,
   strategies,
-  compact = false,
   mode = "backtest",
   channel = "paper",
 }: {
@@ -120,7 +150,6 @@ export function BacktestForm({
   onChange: (next: BacktestFormState) => void;
   instruments: InstrumentSpec[];
   strategies: StrategyInfo[];
-  compact?: boolean;
   /** `session` = 通道与订阅：隐藏策略字段，只留通道/回放与订阅。 */
   mode?: "backtest" | "session";
   /** 会话通道：实盘下周期/起止/滑点与数据预检都不生效，需要隐藏。 */
@@ -132,10 +161,73 @@ export function BacktestForm({
   const session = mode === "session";
   const ctp = session && channel === "ctp";
 
-  // 数据就绪度预检：与回测/套利/模拟盘的后端门禁同一口径，提前暴露缺数据与未更新。
+  // 历史数据入口统一走数据模块的数据集：只列确实有数据、可回测的合约与周期。
+  const { instruments: dataInstruments, loading: dataLoading } = useDatasets(instruments);
+  const dataEntry = dataInstruments.find((d) => d.id === value.instrument);
+  const periodOptions = dataEntry && dataEntry.periods.length > 0 ? dataEntry.periods : ALL_PERIODS;
+
+  // 回测/优化页对齐到可用数据集：当前合约有数据但周期不可回测时换周期，
+  // 完全没有数据时切到第一个有数据的合约，避免空跑报错。
+  // 会话模式的主合约跟随图表选择，只做周期兜底，不强制换合约。
+  useEffect(() => {
+    if (ctp || dataInstruments.length === 0) return;
+    const entry = dataInstruments.find((d) => d.id === value.instrument);
+    if (entry) {
+      if (!session && entry.periods.length > 0 && !entry.periods.includes(value.period)) {
+        onChange({ ...value, period: entry.periods[0] });
+      }
+      return;
+    }
+    if (session) return;
+    const first = dataInstruments[0];
+    const period = first.periods.includes(value.period) ? value.period : (first.periods[0] ?? "1d");
+    onChange({ ...value, instrument: first.id, period });
+  }, [session, ctp, dataInstruments, value, onChange]);
+
+  // 数据就绪度预检：与回测/模拟盘的后端门禁同一口径，提前暴露缺数据与未更新。
   const dataRevision = useDataRevision();
   const [readiness, setReadiness] = useState<DatasetReadiness[]>([]);
   const [readinessErr, setReadinessErr] = useState("");
+
+  // 脚本参数声明：选中脚本后拉取顶层 params 的名称/类型/默认值，按类型渲染控件。
+  // 拉取失败不阻塞回测（回落到自由文本覆盖）。
+  const [scriptSchema, setScriptSchema] = useState<ScriptParamSpec[]>([]);
+  const [scriptParamsErr, setScriptParamsErr] = useState("");
+
+  useEffect(() => {
+    if (session || value.kind !== "script" || !value.script) {
+      setScriptSchema([]);
+      setScriptParamsErr("");
+      return;
+    }
+    let alive = true;
+    api
+      .strategyParamSchema(value.script)
+      .then((specs) => {
+        if (!alive) return;
+        // 合约由上面的「合约」决定，后端会强制注入，不再作为脚本参数让用户重复填写。
+        const visible = specs.filter((spec) => spec.name !== "instrument");
+        setScriptSchema(visible);
+        setScriptParamsErr("");
+        // 换脚本时整组重建：避免上一个脚本的覆盖值残留成新脚本的「幽灵参数」。
+        const params: Record<string, string> = {};
+        const kinds: Record<string, string> = {};
+        for (const spec of visible) {
+          kinds[spec.name] = spec.kind;
+          const def = spec.kind === "text" ? spec.default_text : spec.default_number;
+          if (def !== null && def !== undefined) params[spec.name] = String(def);
+        }
+        onChange({ ...value, params, paramKinds: kinds });
+      })
+      .catch((e) => {
+        if (!alive) return;
+        setScriptSchema([]);
+        setScriptParamsErr(errorText(e));
+      });
+    return () => {
+      alive = false;
+    };
+  }, [value.kind, value.script, session, onChange]);
 
   useEffect(() => {
     // 实盘按 tick 驱动、不读历史 K 线，就绪度预检在 CTP 下没有意义，也只会报误导性缺口。
@@ -187,14 +279,22 @@ export function BacktestForm({
     dataRevision,
   ]);
 
-  // 合约输入：CTP 下是订阅与断流监测标的，模拟盘是回放标的。
-  const instrumentField = (
-    <Field label={ctp ? "主合约" : "合约"}>
+  /** 选中合约后周期自动落到该合约有数据的周期，避免出现无数据组合。 */
+  const pickInstrument = (id: string) => {
+    const entry = dataInstruments.find((d) => d.id === id);
+    const period =
+      entry && entry.periods.includes(value.period) ? value.period : (entry?.periods[0] ?? value.period);
+    onChange({ ...value, instrument: id, period });
+  };
+
+  // CTP 的主合约是订阅与断流监测标的，允许手填。
+  const ctpInstrumentField = (
+    <Field label="主合约">
       {/* 期权合约数量大且按需导入，这里用可输入的下拉建议而非定长列表。 */}
       <input
         list={instrumentListId}
         value={value.instrument}
-        placeholder="如 rb2601、rb2612C2750、m2612-C-3000"
+        placeholder="如 SHFE.rb2601、SHFE.rb2612C2750、DCE.m2612-C-3000"
         onChange={(e) => set("instrument", e.target.value)}
       />
       <datalist id={instrumentListId}>
@@ -207,22 +307,51 @@ export function BacktestForm({
     </Field>
   );
 
+  // 回测/优化与会话统一：合约只从已落盘数据里选，周期再单独选。
+  // 单合约口径下合约由这里决定，脚本参数里不再重复填写 instrument。
+  const instrumentField = (
+    <Field
+      label="合约"
+      hint={
+        dataLoading
+          ? "读取数据集…"
+          : dataInstruments.length === 0
+            ? "数据页暂无可用数据集"
+            : "仅列出已落盘数据的合约"
+      }
+    >
+      <select value={value.instrument} onChange={(e) => pickInstrument(e.target.value)}>
+        {!dataEntry && value.instrument && (
+          <option value={value.instrument}>{`${value.instrument}（无数据）`}</option>
+        )}
+        {dataInstruments.map((d) => (
+          <option key={d.id} value={d.id}>
+            {`${d.id} · ${d.name}`}
+          </option>
+        ))}
+      </select>
+      {!dataLoading && dataInstruments.length === 0 && (
+        <p className="muted small">请先在「数据」页导入或生成数据</p>
+      )}
+    </Field>
+  );
+
   return (
     <div className="grid">
       {ctp ? (
-        instrumentField
+        ctpInstrumentField
       ) : (
-        <div className={`grid ${compact ? "cols-3" : "cols-2"}`}>
+        <div className="grid cols-2">
           {instrumentField}
-          <Field label="周期" hint="K 线周期">
+          <Field label="周期" hint="仅显示该合约有数据（或可合成）的周期">
             <select value={value.period} onChange={(e) => set("period", e.target.value)}>
-              {PERIOD_OPTIONS.map((p) => (
+              {periodOptions.map((p) => (
                 <option key={p} value={p}>
                   {periodLabel(p)}
                 </option>
               ))}
-              {/* 历史配置里可能有非常用周期，补一个选项避免下拉框显示为空。 */}
-              {value.period && !PERIOD_OPTIONS.includes(value.period) && (
+              {/* 历史配置或会话跟随的周期可能不在可选范围，补一个选项避免下拉框显示为空。 */}
+              {value.period && !periodOptions.includes(value.period) && (
                 <option value={value.period}>{periodLabel(value.period)}</option>
               )}
             </select>
@@ -303,8 +432,38 @@ export function BacktestForm({
                 />
               </Field>
             </div>
+          ) : scriptSchema.length > 0 ? (
+            <>
+              <div className="grid cols-2">
+                {scriptSchema.map((spec) => (
+                  <Field
+                    key={spec.name}
+                    label={spec.name}
+                    hint={spec.kind === "text" ? "文本参数" : "留空用脚本默认"}
+                  >
+                    <input
+                      type={spec.kind === "text" ? "text" : "number"}
+                      value={value.params[spec.name] ?? ""}
+                      placeholder={
+                        spec.kind === "text"
+                          ? (spec.default_text ?? "")
+                          : spec.default_number === null
+                            ? ""
+                            : String(spec.default_number)
+                      }
+                      onChange={(e) =>
+                        set("params", { ...value.params, [spec.name]: e.target.value })
+                      }
+                    />
+                  </Field>
+                ))}
+              </div>
+              {scriptParamsErr && (
+                <p className="small down">参数声明解析失败：{scriptParamsErr}</p>
+              )}
+            </>
           ) : (
-            <Field label="参数覆盖" hint="如 fast=10, slow=40">
+            <Field label="参数覆盖" hint="如 fast=10, slow=40；合约由上方选择决定，无需填写 instrument">
               <input
                 value={value.paramsText}
                 placeholder="fast=10, slow=40"

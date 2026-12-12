@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use yixin_core::{
     Account, Bar, Direction, Event, InstrumentId, Money, Offset, Order, OrderId, OrderRequest,
     OrderRouter, OrderStatus, OrderType, OrderUpdate, Position, Price, Side, SpecSource, Tick,
-    Trade, TradingCalendar, black76_greeks, implied_volatility, years_to_expiry,
+    Trade, TradingCalendar, Timeframe, black76_greeks, implied_volatility, years_to_expiry,
 };
 use yixin_risk::{
     MonitorInput, MonitorLimits, RiskAlert, RiskContext, RiskEngine, RiskLimits, RiskMonitor,
@@ -52,7 +52,7 @@ pub struct LiveConfig {
     /// 市价单价格保护（tick）：把市价单换成「最新价 ± N tick」的可成交限价。
     ///
     /// CTP 的 AnyPrice 在各交易所表现不一（部分直接拒单、部分按板价成交），
-    /// 套利腿一旦被扫到板价，整笔价差的成本就被破坏。0 表示关闭，直接发市价。
+    /// 订单一旦被扫到板价，建仓成本就被严重偏离。0 表示关闭，直接发市价。
     pub market_protect_ticks: i64,
     /// 本地条件单持久化文件；`None` 表示不落盘（测试/演示会话）。
     ///
@@ -68,6 +68,11 @@ pub struct LiveConfig {
     pub groups: Vec<yixin_risk::GroupBudget>,
     /// 运行指标计数器；`None` 表示不采集（CLI/测试）。
     pub counters: Option<Arc<yixin_core::RuntimeCounters>>,
+    /// 本会话驱动策略的 K 线周期（来自 `SessionRequest.period`）。
+    ///
+    /// 引擎据此丢弃非本会话周期的事件：多周期合成后同一合约可能同时闭合
+    /// 1m 与 5m，若都扇出给实例，策略会在一根 5m 里被调用 5 次。
+    pub bar_period: yixin_core::Timeframe,
 }
 
 impl Default for LiveConfig {
@@ -86,6 +91,7 @@ impl Default for LiveConfig {
             sectors: HashMap::new(),
             groups: Vec::new(),
             counters: None,
+            bar_period: yixin_core::Timeframe::M1,
         }
     }
 }
@@ -184,6 +190,8 @@ pub struct LiveSnapshot {
     pub algos: Vec<AlgoView>,
     /// 按标的期货聚合的组合希腊字母。
     pub portfolio_greeks: Vec<PortfolioGreeks>,
+    /// 本会话实际驱动策略的 K 线周期；`tick` 表示逐笔驱动。
+    pub bar_period: String,
 }
 
 /// 单个标的期货下的期权组合希腊字母（按手数加权）。
@@ -247,6 +255,10 @@ pub struct StrategySlot {
     /// 策略生效参数快照：`on_init` 后从 [`Strategy::params`] 取，
     /// 脚本策略含脚本默认值与覆盖合并后的结果。
     params: BTreeMap<String, f64>,
+    /// 最后一次回调错误：出错即停用实例，并把原因留在这里供 UI 展示。
+    last_error: Option<String>,
+    /// 本实例订阅的合约：空集合表示接收全部行情（CLI/单实例场景）。
+    instruments: HashSet<InstrumentId>,
 }
 
 impl StrategySlot {
@@ -271,7 +283,31 @@ impl StrategySlot {
             commission: Money::ZERO,
             last_active: None,
             params: BTreeMap::new(),
+            last_error: None,
+            instruments: HashSet::new(),
         }
+    }
+
+    /// 限定实例订阅的合约：行情/回报之外的事件只投递给相关实例。
+    ///
+    /// 多实例共享一个会话时，把 A 合约的 bar 发给 B 合约的实例会让 B 用错价格
+    /// 定价、错合约下单；这里在入口处过滤，策略侧无需自己判断。
+    pub fn with_instruments(
+        mut self,
+        instruments: impl IntoIterator<Item = InstrumentId>,
+    ) -> Self {
+        self.instruments = instruments.into_iter().collect();
+        self
+    }
+
+    /// 本实例是否关注该合约；未声明订阅集合时接收全部。
+    pub fn accepts(&self, instrument: &InstrumentId) -> bool {
+        self.instruments.is_empty() || self.instruments.contains(instrument)
+    }
+
+    /// 实例订阅的合约集合（用于快照与日志）。
+    pub fn instruments(&self) -> &HashSet<InstrumentId> {
+        &self.instruments
     }
 }
 
@@ -295,6 +331,8 @@ pub struct SlotView {
     pub params: BTreeMap<String, f64>,
     /// 运行期变量（只读展示，按策略声明顺序）。
     pub variables: Vec<(String, String)>,
+    /// 最后一次回调错误；非空表示实例已被自动停用，需修脚本后热加载重启。
+    pub last_error: Option<String>,
 }
 
 /// 批量撤单范围。选测项「批量撤单」需要区分「全撤」与「部撤」。
@@ -1124,7 +1162,7 @@ mod tests {
         let cfg = LiveConfig {
             groups: vec![yixin_risk::GroupBudget {
                 name: "黑色".into(),
-                instruments: vec!["rb".into()],
+                instruments: vec!["SHFE.rb".into()],
                 // 预算极低：任何一手持仓都会越界。
                 max_margin_pct: 0.001,
                 max_gross_leverage: 0.0,

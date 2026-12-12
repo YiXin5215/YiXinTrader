@@ -2,8 +2,9 @@
 
 use std::collections::BTreeMap;
 
-use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime};
+use chrono::{Datelike, NaiveDate, NaiveDateTime};
 use yixin_core::Bar;
+use yixin_core::timeframe::floor_to_minutes;
 
 use crate::error::{DataError, Result};
 
@@ -17,24 +18,16 @@ pub fn is_persisted_period(period: &str) -> bool {
 
 /// 周期字符串 → 分钟数，如 `5m` → 5、`1h`/`60m` → 60、`4h` → 240。
 ///
-/// 仅识别分钟（`m`）与小时（`h`/`H`）周期；`1M` 表示月线，不在此列。
+/// 先走 [`yixin_core::Timeframe`] 的规范解析，再回落到通用的「数字 + 单位」解析：
+/// 后者支持 `4h` 这类非标准周期，`1M` 表示月线、不在此列。
 pub fn period_minutes(period: &str) -> Option<i64> {
-    let p = period.trim();
-    // 周期来自界面自由输入，可能混入中文/全角字符（如「1（」）。必须按字符边界
-    // 切出末位单位：按字节长度 `len() - 1` 切会落在多字节字符中间，直接 panic。
-    let (unit_at, unit) = p.char_indices().next_back()?;
-    let digits = &p[..unit_at];
-    let n: i64 = digits.parse().ok()?;
-    match unit {
-        'm' => Some(n),
-        'h' | 'H' => Some(n.checked_mul(60)?),
-        _ => None,
-    }
+    yixin_core::timeframe::period_minutes(period)
 }
 
 /// 把 1 分钟等细粒度 K 线按 `target_period` 合成。
 ///
-/// 每个交易日以当日第一根 K 线的时间为对齐起点，因此夜盘跨自然日也不会被拆散；
+/// 分桶基准是自然日零点起的整数分钟（[`yixin_core::timeframe::floor_to_minutes`]），
+/// 与实时合成同一口径：会话从盘中启动也不会因为「当日首根 bar」漂移而错桶。
 /// 同一桶内 `open` 取首根、`close` 取末根、`high`/`low` 取极值，成交量累加，
 /// 持仓量取最后一根。
 pub fn aggregate_bars(bars: &[Bar], target_period: &str) -> Result<Vec<Bar>> {
@@ -45,20 +38,9 @@ pub fn aggregate_bars(bars: &[Bar], target_period: &str) -> Result<Vec<Bar>> {
     let mut sorted: Vec<&Bar> = bars.iter().collect();
     sorted.sort_by_key(|b| b.dt);
 
-    // 每个交易日的第一根 K 线作为分桶对齐起点。
-    let mut anchors: BTreeMap<NaiveDate, NaiveDateTime> = BTreeMap::new();
-    for bar in &sorted {
-        anchors
-            .entry(bar.trading_day)
-            .and_modify(|anchor| *anchor = (*anchor).min(bar.dt))
-            .or_insert(bar.dt);
-    }
-
     let mut groups: BTreeMap<(NaiveDate, NaiveDateTime), Vec<&Bar>> = BTreeMap::new();
     for bar in &sorted {
-        let anchor = anchors[&bar.trading_day];
-        let offset = bar.dt.signed_duration_since(anchor).num_minutes();
-        let start = anchor + Duration::minutes(offset / minutes * minutes);
+        let start = floor_to_minutes(bar.dt, minutes);
         groups
             .entry((bar.trading_day, start))
             .or_default()

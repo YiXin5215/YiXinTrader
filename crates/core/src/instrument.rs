@@ -1,9 +1,9 @@
-//! 合约代码：统一使用 CTP 原生写法，如 `rb2601`、`MA605`、`IF2611`。
+//! 合约唯一标识：统一使用「交易所.合约」写法，如 `SHFE.rb2601`、`CZCE.MA605`。
 //!
-//! - 规范化形式不含交易所前缀；交易所由品种前缀推断，内部保留供下单使用；
+//! - 规范形式始终带交易所前缀，`Display`、序列化、数据目录与界面都用它；
+//! - 解析时仍兼容 CTP 原生代码（`rb2601`），交易所由品种前缀推断；
 //! - 郑商所/中金所代码大写（郑商所 4 位年份归并为 3 位），其余交易所小写；
-//! - 为兼容旧配置与数据目录，仍接受 `SHFE.rb2601` 这种带前缀写法，但
-//!   [`Display`] 与序列化输出始终是原生代码。
+//! - 交易所与合约代码分开保留，供 CTP 下单/订阅等边界转换使用。
 
 use std::fmt;
 use std::str::FromStr;
@@ -126,7 +126,7 @@ impl InstrumentId {
         }
     }
 
-    /// 解析合约代码：原生写法 `rb2601`，或带前缀的 `SHFE.rb2601`。
+    /// 解析合约标识：规范写法 `SHFE.rb2601`，兼容 CTP 原生代码 `rb2601`。
     pub fn parse(s: &str) -> Result<Self> {
         s.parse()
     }
@@ -175,7 +175,7 @@ impl InstrumentId {
 
 impl fmt::Display for InstrumentId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.symbol)
+        write!(f, "{}.{}", self.exchange, self.symbol)
     }
 }
 
@@ -265,23 +265,23 @@ mod tests {
         let id: InstrumentId = "rb2601".parse().unwrap();
         assert_eq!(id.exchange(), "SHFE");
         assert_eq!(id.symbol(), "rb2601");
-        assert_eq!(id.to_string(), "rb2601");
+        assert_eq!(id.to_string(), "SHFE.rb2601");
 
-        // 旧写法仍可解析，但输出统一为原生代码。
-        let legacy: InstrumentId = "SHFE.rb2601".parse().unwrap();
-        assert_eq!(legacy, id);
-        assert_eq!(legacy.to_string(), "rb2601");
+        // 带前缀写法与原生代码是同一个标识，输出统一为「交易所.合约」。
+        let prefixed: InstrumentId = "SHFE.rb2601".parse().unwrap();
+        assert_eq!(prefixed, id);
+        assert_eq!(prefixed.to_string(), "SHFE.rb2601");
     }
 
     #[test]
     fn case_and_month_are_normalized() {
         let rb: InstrumentId = "RB2601".parse().unwrap();
-        assert_eq!(rb.to_string(), "rb2601");
+        assert_eq!(rb.to_string(), "SHFE.rb2601");
         let ma: InstrumentId = "ma2605".parse().unwrap();
         assert_eq!(ma.exchange(), "CZCE");
-        assert_eq!(ma.to_string(), "MA605");
+        assert_eq!(ma.to_string(), "CZCE.MA605");
         let if_: InstrumentId = "if2611".parse().unwrap();
-        assert_eq!(if_.to_string(), "IF2611");
+        assert_eq!(if_.to_string(), "CFFEX.IF2611");
     }
 
     #[test]
@@ -306,7 +306,7 @@ mod tests {
     fn explicit_exchange_allows_unknown_prefix() {
         let id: InstrumentId = "SHFE.xx2601".parse().unwrap();
         assert_eq!(id.exchange(), "SHFE");
-        assert_eq!(id.to_string(), "xx2601");
+        assert_eq!(id.to_string(), "SHFE.xx2601");
     }
 
     #[test]

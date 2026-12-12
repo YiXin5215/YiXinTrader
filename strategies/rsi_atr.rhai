@@ -1,6 +1,6 @@
 // RSI 超卖做多 + ATR 过滤（脚本策略模板）
 let params = #{
-    instrument: "rb",
+    instrument: "SHFE.rb",
     period: 14,
     atr_period: 14,
     oversold: 30.0,

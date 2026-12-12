@@ -1,7 +1,7 @@
 [workspace]
 resolver = "2"
 members = ["crates/*"]
-exclude = ["src-tauri", "apps/*/src-tauri"]
+exclude = ["src-tauri"]
 
 [workspace.package]
 version = "0.1.0"
@@ -17,13 +17,11 @@ publish = false
 yixin-core = { path = "crates/core" }
 yixin-data = { path = "crates/data" }
 yixin-strategy = { path = "crates/strategy" }
-yixin-arbitrage = { path = "crates/arbitrage" }
 yixin-engine = { path = "crates/engine" }
 yixin-risk = { path = "crates/risk" }
 yixin-gateway-ctp = { path = "crates/gateway-ctp" }
 yixin-app = { path = "crates/app" }
 yixin-mod-strategy-trading = { path = "crates/mod-strategy-trading" }
-yixin-mod-arbitrage = { path = "crates/mod-arbitrage" }
 
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
@@ -50,6 +48,11 @@ parquet = { version = "60", default-features = false, features = ["arrow", "snap
 
 # 跨进程文件锁：纯 Rust，用于数据层的写互斥（桌面端与 CLI 并发写同一数据集）。
 fs4 = "0.12"
+
+# 基准测试：关掉默认的 plotters/rayon，只要 cargo bench 支持，避免额外依赖。
+criterion = { version = "0.5", default-features = false, features = [
+    "cargo_bench_support",
+] }
 
 # 构建期（仅 gateway-ctp 的 `ctp` feature 真正调用，未启用时不编译 C++）
 cc = "1"

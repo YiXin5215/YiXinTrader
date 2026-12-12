@@ -11,6 +11,25 @@ use crate::error::{AppError, AppResult};
 
 use super::{DataService, parse_instrument};
 
+/// 删除整棵目录树，带少量重试。
+///
+/// Windows 上刚落盘的 parquet 可能被外部进程（杀毒/索引服务）短暂持有句柄，
+/// 此时 `remove_dir_all` 会报 `DirectoryNotEmpty`（code 145）。
+fn remove_dir_all_retry(dir: &std::path::Path) -> std::io::Result<()> {
+    let mut last = None;
+    for attempt in 0..5u64 {
+        match std::fs::remove_dir_all(dir) {
+            Ok(()) => return Ok(()),
+            Err(_) if !dir.exists() => return Ok(()),
+            Err(e) => {
+                last = Some(e);
+                std::thread::sleep(std::time::Duration::from_millis(100 * (attempt + 1)));
+            }
+        }
+    }
+    Err(last.expect("至少尝试过一次删除"))
+}
+
 impl DataService {
     /// 数据质量体检：重复时间戳、OHLC 非法、涨跌停越界、成交量为零、缺失交易日等。
     pub fn quality(&self, instrument: &str, period: &str) -> AppResult<QualityReport> {
@@ -161,7 +180,7 @@ impl DataService {
             report.files += stats.iter().map(|s| s.files).sum::<usize>();
             report.bytes += stats.iter().map(|s| s.bytes).sum::<u64>();
             if !dry_run && self.tick_root().is_dir() {
-                std::fs::remove_dir_all(self.tick_root())?;
+                remove_dir_all_retry(&self.tick_root())?;
             }
         }
         if !dry_run {

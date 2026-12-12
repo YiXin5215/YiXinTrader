@@ -1,5 +1,8 @@
 //! 策略管理：源码、版本管理与数据质量检查。
 
+#[cfg(feature = "strategy")]
+use std::collections::HashMap;
+
 use tauri::State;
 
 use crate::state::{err, AppState};
@@ -10,6 +13,25 @@ pub(crate) fn list_strategies(
     state: State<'_, AppState>,
 ) -> Result<Vec<yixin_app::StrategyInfo>, String> {
     state.strategies().list().map_err(err)
+}
+
+#[cfg(feature = "strategy")]
+#[tauri::command]
+pub(crate) fn strategy_param_defaults(
+    state: State<'_, AppState>,
+    name: String,
+) -> Result<HashMap<String, f64>, String> {
+    state.strategies().param_defaults(&name).map_err(err)
+}
+
+/// 参数声明（名称/类型/默认值）：参数表单据此决定数字框还是文本框。
+#[cfg(feature = "strategy")]
+#[tauri::command]
+pub(crate) fn strategy_param_schema(
+    state: State<'_, AppState>,
+    name: String,
+) -> Result<Vec<yixin_app::ScriptParamSpec>, String> {
+    state.strategies().param_schema(&name).map_err(err)
 }
 
 #[cfg(feature = "strategy")]

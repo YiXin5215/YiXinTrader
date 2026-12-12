@@ -13,6 +13,7 @@ impl BacktestEngine {
                 instrument: p.request.instrument.clone(),
                 direction: p.request.direction,
                 offset: p.request.offset,
+                price: p.request.price,
                 qty: p.request.qty,
                 filled_qty: self.orders.get(&p.id).map(|o| o.filled_qty).unwrap_or(0),
                 status: OrderStatus::Accepted,

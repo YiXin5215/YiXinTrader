@@ -206,6 +206,7 @@ mod tests {
             position_stops: Vec::new(),
             algos: Vec::new(),
             portfolio_greeks: Vec::new(),
+            bar_period: "1m".into(),
             costs: yixin_engine::CostBreakdown {
                 commission: Money::ZERO,
                 slippage: Money::ZERO,

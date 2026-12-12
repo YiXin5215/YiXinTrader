@@ -27,7 +27,7 @@ pub struct Trade {
     /// 本笔平仓实现的盈亏（开仓为 0），用于胜率/盈亏比统计。
     #[serde(default)]
     pub realized_pnl: Money,
-    /// 归属套利组合 ID：从所属订单继承，会话内组账本归集的唯一依据。
+    /// 归属组合 ID：从所属订单继承，会话内组账本归集的唯一依据。
     #[serde(default)]
     pub combo: Option<String>,
 }

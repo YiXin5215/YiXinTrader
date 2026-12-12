@@ -13,7 +13,10 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use rhai::{AST, Array, Dynamic, Engine, EvalAltResult, ImmutableString, Map, Scope};
-use yixin_core::{Bar, Direction, InstrumentId, Offset, OrderType, Price, Tick};
+use yixin_core::{
+    Bar, Direction, InstrumentId, Offset, OrderId, OrderType, OrderUpdate, ParamValue, Price, Tick,
+    Trade,
+};
 
 use crate::ctx::{PositionView, SeriesPoint, StrategyCtx};
 use crate::{Result, Strategy, StrategyError};
@@ -40,7 +43,7 @@ pub struct ScriptStrategy {
     engine: Engine,
     ast: AST,
     scope: Scope<'static>,
-    param_overrides: HashMap<String, f64>,
+    param_overrides: HashMap<String, ParamValue>,
     params: HashMap<String, f64>,
     /// 脚本上报的运行期变量；与脚本作用域同生命周期，重载时整体重置。
     vars: VarStore,
@@ -51,7 +54,7 @@ impl ScriptStrategy {
     pub fn new(
         name: impl Into<String>,
         source: impl Into<String>,
-        params: HashMap<String, f64>,
+        params: HashMap<String, ParamValue>,
     ) -> Result<Self> {
         let source = source.into();
         let vars = new_var_store();
@@ -76,6 +79,32 @@ impl ScriptStrategy {
         &self.source
     }
 
+    /// 顶层 `params` 的 schema（初始化之后可读）。
+    pub fn param_schema(&self) -> Vec<ParamSchema> {
+        let map: Map = self.scope.get_value("params").unwrap_or_default();
+        map.iter()
+            .filter_map(|(k, v)| {
+                let (kind, number, text) = if let Ok(i) = v.as_int() {
+                    (ParamKind::Number, Some(i as f64), None)
+                } else if let Ok(f) = v.as_float() {
+                    (ParamKind::Number, Some(f), None)
+                } else if let Ok(b) = v.as_bool() {
+                    (ParamKind::Number, Some(if b { 1.0 } else { 0.0 }), None)
+                } else if let Ok(s) = v.clone().into_string() {
+                    (ParamKind::Text, None, Some(s))
+                } else {
+                    return None;
+                };
+                Some(ParamSchema {
+                    name: k.to_string(),
+                    kind,
+                    default_number: number,
+                    default_text: text,
+                })
+            })
+            .collect()
+    }
+
     fn ensure_init(&mut self, ctx: &mut StrategyCtx) -> Result<()> {
         if self.initialized {
             return Ok(());
@@ -86,16 +115,13 @@ impl ScriptStrategy {
             .run_ast_with_scope(&mut self.scope, &self.ast)
             .map_err(|e| StrategyError::Runtime(format!("顶层代码执行失败: {e}")))?;
 
-        // 合并脚本参数与外部覆盖参数：Map 里保留字符串等非数值项，
-        // 只把数值项同步给 Rust 侧的参数快照。
+        // 合并脚本参数与外部覆盖参数：覆盖值按类型注入（数字/文本），
+        // Rust 侧参数快照只收数值项（扫参与展示都走数值口径）。
         let mut merged_map: Map = self.scope.get_value::<Map>("params").unwrap_or_default();
         for (k, v) in &self.param_overrides {
-            merged_map.insert(k.as_str().into(), num_dynamic(*v));
+            merged_map.insert(k.as_str().into(), param_dynamic(v));
         }
-        let mut merged: HashMap<String, f64> = map_to_params(&merged_map);
-        for (k, v) in &self.param_overrides {
-            merged.insert(k.clone(), *v);
-        }
+        let merged: HashMap<String, f64> = map_to_params(&merged_map);
         ctx.set_params(merged.clone());
         self.params = merged;
         self.scope.push("params", merged_map);
@@ -115,8 +141,22 @@ impl ScriptStrategy {
         {
             Ok(()) => None,
             Err(e) if is_function_not_found(&e, name) => None,
-            Err(e) => Some(StrategyError::Runtime(format!("{name} 执行失败: {e}"))),
+            Err(e) => Some(StrategyError::Runtime(format!(
+                "实例 {} 的 {name} 执行失败（{}）: {e}",
+                self.name,
+                rhai_position(&e)
+            ))),
         }
+    }
+}
+
+/// Rhai 错误位置转成「第 N 行第 M 列」，便于直接定位脚本问题。
+fn rhai_position(e: &EvalAltResult) -> String {
+    let pos = e.position();
+    match (pos.line(), pos.position()) {
+        (Some(line), Some(col)) => format!("第 {line} 行第 {col} 列"),
+        (Some(line), None) => format!("第 {line} 行"),
+        _ => "位置未知".to_string(),
     }
 }
 
@@ -147,8 +187,10 @@ impl Strategy for ScriptStrategy {
             }
             Err(e) => {
                 return Err(StrategyError::Runtime(format!(
-                    "on_bar 执行失败 @ {}: {e}",
-                    bar.dt
+                    "实例 {} 的 on_bar 执行失败 @ {}（{}）: {e}",
+                    self.name,
+                    bar.dt,
+                    rhai_position(&e)
                 )));
             }
         }
@@ -173,20 +215,31 @@ impl Strategy for ScriptStrategy {
         self.ensure_init(ctx)?;
         let tick_size = ctx.tick_size(&tick.instrument);
         let sc = ScriptCtx(ctx.clone());
-        let mut map = Map::new();
-        map.insert(
-            "instrument".into(),
-            Dynamic::from(tick.instrument.to_string()),
-        );
-        map.insert(
-            "trading_day".into(),
-            Dynamic::from(tick.trading_day.to_string()),
-        );
-        map.insert("time".into(), Dynamic::from(tick.dt.to_string()));
-        map.insert("last".into(), Dynamic::from(tick.last.to_f64(tick_size)));
-        map.insert("volume".into(), Dynamic::from(tick.volume));
-        map.insert("open_interest".into(), Dynamic::from(tick.open_interest));
+        let map = tick_to_map(tick, tick_size);
         if let Some(err) = self.call_optional("on_tick", (sc, map)) {
+            return Err(err);
+        }
+        Ok(())
+    }
+
+    /// 委托状态变化：把订单快照（本地视图 + 柜台回报）交给脚本。
+    fn on_order(&mut self, ctx: &mut StrategyCtx, update: &OrderUpdate) -> Result<()> {
+        self.ensure_init(ctx)?;
+        let map = order_update_to_map(ctx, update);
+        let sc = ScriptCtx(ctx.clone());
+        if let Some(err) = self.call_optional("on_order", (sc, map)) {
+            return Err(err);
+        }
+        Ok(())
+    }
+
+    /// 成交流水：脚本可据此做移动止损、减仓等跟进动作。
+    fn on_trade(&mut self, ctx: &mut StrategyCtx, trade: &Trade) -> Result<()> {
+        self.ensure_init(ctx)?;
+        let tick_size = ctx.tick_size(&trade.instrument);
+        let map = trade_to_map(trade, tick_size);
+        let sc = ScriptCtx(ctx.clone());
+        if let Some(err) = self.call_optional("on_trade", (sc, map)) {
             return Err(err);
         }
         Ok(())
@@ -211,7 +264,7 @@ impl Strategy for ScriptStrategy {
         self.vars.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
-    fn reload(&mut self, source: &str, params: &HashMap<String, f64>) -> Result<()> {
+    fn reload(&mut self, source: &str, params: &HashMap<String, ParamValue>) -> Result<()> {
         let vars = new_var_store();
         let engine = build_engine(vars.clone());
         let ast = engine
@@ -246,6 +299,46 @@ pub fn is_portfolio_script(source: &str) -> Result<bool> {
         .any(|f| f.name.to_string() == "on_bars"))
 }
 
+/// 编译脚本并提取顶层 `params` 的数值默认值（不执行行情回调）。
+///
+/// 回测/实例表单用它把已注册参数直接填进输入框；借道 `ScriptStrategy::on_init`
+/// 复用「顶层代码执行 + 参数合并」的既有口径，`on_init` 误下的订单留在
+/// 临时上下文里被丢弃。
+pub fn script_param_defaults(source: &str) -> Result<HashMap<String, f64>> {
+    let mut strategy = ScriptStrategy::new("__param_defaults__", source, HashMap::new())?;
+    let mut ctx = StrategyCtx::new();
+    strategy.on_init(&mut ctx)?;
+    Ok(strategy.params())
+}
+
+/// 参数类型：数字参与扫参，文本不参与。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ParamKind {
+    Number,
+    Text,
+}
+
+/// 脚本参数的 schema：名称、类型与默认值，供参数表单生成输入控件。
+#[derive(Debug, Clone, PartialEq)]
+pub struct ParamSchema {
+    pub name: String,
+    pub kind: ParamKind,
+    /// 数字参数的默认值（`kind == Number` 时有值）。
+    pub default_number: Option<f64>,
+    /// 文本参数的默认值（`kind == Text` 时有值）。
+    pub default_text: Option<String>,
+}
+
+/// 编译脚本并提取顶层 `params` 的 schema（不执行行情回调）。
+///
+/// 只识别数字与文本两类值；布尔按 0/1 计为数字，其余类型跳过。
+pub fn script_param_schema(source: &str) -> Result<Vec<ParamSchema>> {
+    let mut strategy = ScriptStrategy::new("__param_schema__", source, HashMap::new())?;
+    let mut ctx = StrategyCtx::new();
+    strategy.on_init(&mut ctx)?;
+    Ok(strategy.param_schema())
+}
+
 /// Rhai 组合脚本宿主：多品种组合层的脚本入口。
 ///
 /// 脚本约定（详见 `strategies/*.rhai` 模板）：
@@ -261,7 +354,7 @@ pub struct ScriptPortfolioStrategy {
     engine: Engine,
     ast: AST,
     scope: Scope<'static>,
-    param_overrides: HashMap<String, f64>,
+    param_overrides: HashMap<String, ParamValue>,
     params: HashMap<String, f64>,
     initialized: bool,
 }
@@ -270,7 +363,7 @@ impl ScriptPortfolioStrategy {
     pub fn new(
         name: impl Into<String>,
         source: impl Into<String>,
-        params: HashMap<String, f64>,
+        params: HashMap<String, ParamValue>,
     ) -> Result<Self> {
         let source = source.into();
         let engine = build_engine(new_var_store());
@@ -310,12 +403,9 @@ impl ScriptPortfolioStrategy {
 
         let mut merged_map: Map = self.scope.get_value::<Map>("params").unwrap_or_default();
         for (k, v) in &self.param_overrides {
-            merged_map.insert(k.as_str().into(), num_dynamic(*v));
+            merged_map.insert(k.as_str().into(), param_dynamic(v));
         }
-        let mut merged: HashMap<String, f64> = map_to_params(&merged_map);
-        for (k, v) in &self.param_overrides {
-            merged.insert(k.clone(), *v);
-        }
+        let merged: HashMap<String, f64> = map_to_params(&merged_map);
         ctx.set_params(merged.clone());
         self.params = merged;
         self.scope.push("params", merged_map);
@@ -334,7 +424,11 @@ impl ScriptPortfolioStrategy {
         {
             Ok(()) => None,
             Err(e) if is_function_not_found(&e, name) => None,
-            Err(e) => Some(StrategyError::Runtime(format!("{name} 执行失败: {e}"))),
+            Err(e) => Some(StrategyError::Runtime(format!(
+                "实例 {} 的 {name} 执行失败（{}）: {e}",
+                self.name,
+                rhai_position(&e)
+            ))),
         }
     }
 }
@@ -395,6 +489,30 @@ impl crate::PortfolioStrategy for ScriptPortfolioStrategy {
         Ok(())
     }
 
+    /// 组合脚本同样转发委托回报，脚本可按 `order.instrument` 自行分流。
+    fn on_order(&mut self, ctx: &mut crate::PortfolioCtx, update: &OrderUpdate) -> Result<()> {
+        self.ensure_init(ctx.inner_mut())?;
+        let inner = ctx.inner_mut();
+        let map = order_update_to_map(inner, update);
+        let sc = ScriptCtx(inner.clone());
+        if let Some(err) = self.call_optional("on_order", (sc, map)) {
+            return Err(err);
+        }
+        Ok(())
+    }
+
+    fn on_trade(&mut self, ctx: &mut crate::PortfolioCtx, trade: &Trade) -> Result<()> {
+        self.ensure_init(ctx.inner_mut())?;
+        let inner = ctx.inner_mut();
+        let tick_size = inner.tick_size(&trade.instrument);
+        let map = trade_to_map(trade, tick_size);
+        let sc = ScriptCtx(inner.clone());
+        if let Some(err) = self.call_optional("on_trade", (sc, map)) {
+            return Err(err);
+        }
+        Ok(())
+    }
+
     fn params(&self) -> HashMap<String, f64> {
         self.params.clone()
     }
@@ -409,6 +527,14 @@ fn is_function_not_found(e: &EvalAltResult, name: &str) -> bool {
         }
         _ => false,
     }
+}
+
+/// 构建一个已注册全部脚本 API 的引擎实例。
+///
+/// 与 [`ScriptStrategy::new`] 内部使用的是同一份注册逻辑，供性能基准分别
+/// 计量「引擎构建」与「AST 编译」两段耗时，避免两处实现漂移。
+pub fn script_engine() -> Engine {
+    build_engine(new_var_store())
 }
 
 fn build_engine(vars: VarStore) -> Engine {
@@ -546,6 +672,33 @@ fn build_engine(vars: VarStore) -> Engine {
             .map(|p| point_to_map(&p, &id))
             .unwrap_or_default()
     });
+    // 多周期取数：以实例周期为基准向上聚合（如 1m 驱动、15m 过滤）。
+    engine.register_fn(
+        "bars",
+        |ctx: &mut ScriptCtx, period: ImmutableString, n: i64| -> Array {
+            let Some(id) = ctx.0.current_instrument() else {
+                return Array::new();
+            };
+            ctx.0
+                .period_series(&id, period.as_str(), n.max(0) as usize)
+                .iter()
+                .map(|p| Dynamic::from(point_to_map(p, &id)))
+                .collect()
+        },
+    );
+    engine.register_fn(
+        "series",
+        |ctx: &mut ScriptCtx, period: ImmutableString, field: ImmutableString, n: i64| -> Array {
+            let Some(id) = ctx.0.current_instrument() else {
+                return Array::new();
+            };
+            ctx.0
+                .period_series(&id, period.as_str(), n.max(0) as usize)
+                .iter()
+                .filter_map(|p| series_field(p, field.as_str()).map(Dynamic::from))
+                .collect()
+        },
+    );
 
     register_order_fns(&mut engine);
 
@@ -926,6 +1079,57 @@ fn register_order_fns(engine: &mut Engine) {
             place_with_opts(ctx, &sym, lots, Direction::Buy, Offset::Close, &opts);
         },
     );
+    // 撤单/查询：撤单只登记请求，引擎在回调结束后统一执行。
+    engine.register_fn("cancel", |ctx: &mut ScriptCtx, id: i64| -> bool {
+        if id <= 0 || !ctx.0.active_orders().iter().any(|o| o.id == id as OrderId) {
+            return false;
+        }
+        ctx.0.cancel(id as OrderId);
+        true
+    });
+    engine.register_fn("cancel_all", |ctx: &mut ScriptCtx| -> i64 {
+        let ids: Vec<OrderId> = ctx.0.active_orders().iter().map(|o| o.id).collect();
+        for id in &ids {
+            ctx.0.cancel(*id);
+        }
+        ids.len() as i64
+    });
+    engine.register_fn("orders", |ctx: &mut ScriptCtx| -> Array {
+        ctx.0.active_orders()
+            .iter()
+            .map(|order| Dynamic::from(order_view_to_map(ctx, order)))
+            .collect()
+    });
+    engine.register_fn("order", |ctx: &mut ScriptCtx, id: i64| -> Dynamic {
+        ctx.0
+            .active_orders()
+            .iter()
+            .find(|o| o.id == id.max(0) as OrderId)
+            .map(|order| Dynamic::from(order_view_to_map(ctx, order)))
+            .unwrap_or(Dynamic::UNIT)
+    });
+}
+
+/// 在途委托视图 → 脚本 map（`orders()`/`order()` 使用）。
+fn order_view_to_map(ctx: &ScriptCtx, order: &crate::ctx::OrderView) -> Map {
+    let tick_size = ctx.0.tick_size(&order.instrument);
+    let mut m = Map::new();
+    m.insert("id".into(), Dynamic::from(order.id as i64));
+    m.insert(
+        "instrument".into(),
+        Dynamic::from(order.instrument.to_string()),
+    );
+    m.insert(
+        "direction".into(),
+        Dynamic::from(direction_str(order.direction)),
+    );
+    m.insert("offset".into(), Dynamic::from(offset_str(order.offset)));
+    m.insert("price".into(), price_dynamic(order.price, tick_size));
+    m.insert("volume".into(), Dynamic::from(order.qty));
+    m.insert("filled".into(), Dynamic::from(order.filled_qty));
+    m.insert("remaining".into(), Dynamic::from(order.remaining()));
+    m.insert("status".into(), Dynamic::from(order.status.as_str()));
+    m
 }
 
 fn place_with_opts(
@@ -1101,6 +1305,14 @@ fn num_dynamic(v: f64) -> Dynamic {
     }
 }
 
+/// 外部覆盖参数注入脚本：数字按整数/浮点还原，文本原样。
+fn param_dynamic(v: &ParamValue) -> Dynamic {
+    match v {
+        ParamValue::Number(n) => num_dynamic(*n),
+        ParamValue::Text(s) => Dynamic::from(s.clone()),
+    }
+}
+
 /// `set_var` 的变量展示文本：整数原样输出，浮点保留 4 位小数并去尾零。
 fn dynamic_text(value: &Dynamic) -> String {
     if let Some(i) = value.clone().try_cast::<i64>() {
@@ -1135,6 +1347,20 @@ fn point_to_map(p: &SeriesPoint, id: &InstrumentId) -> Map {
     m
 }
 
+/// 序列字段名 → 取值：`open` / `high` / `low` / `close` / `volume`。
+///
+/// 未知字段返回 `None`，脚本拿到空数组即可判断参数写错了，不会静默取错价格。
+fn series_field(p: &SeriesPoint, field: &str) -> Option<f64> {
+    match field.trim().to_ascii_lowercase().as_str() {
+        "open" => Some(p.open),
+        "high" => Some(p.high),
+        "low" => Some(p.low),
+        "close" => Some(p.close),
+        "volume" | "vol" => Some(p.volume as f64),
+        _ => None,
+    }
+}
+
 fn bar_to_map(bar: &Bar, tick_size: f64) -> Map {
     let mut m = Map::new();
     m.insert(
@@ -1157,11 +1383,136 @@ fn bar_to_map(bar: &Bar, tick_size: f64) -> Map {
     m
 }
 
+/// tick → 脚本 map：除最新价外补齐盘口与涨跌停，避免脚本只能用 `last`。
+fn tick_to_map(tick: &Tick, tick_size: f64) -> Map {
+    let mut m = Map::new();
+    m.insert(
+        "instrument".into(),
+        Dynamic::from(tick.instrument.to_string()),
+    );
+    m.insert(
+        "trading_day".into(),
+        Dynamic::from(tick.trading_day.to_string()),
+    );
+    m.insert("time".into(), Dynamic::from(tick.dt.to_string()));
+    m.insert("last".into(), Dynamic::from(tick.last.to_f64(tick_size)));
+    m.insert("open".into(), Dynamic::from(tick.open.to_f64(tick_size)));
+    m.insert("high".into(), Dynamic::from(tick.high.to_f64(tick_size)));
+    m.insert("low".into(), Dynamic::from(tick.low.to_f64(tick_size)));
+    m.insert(
+        "pre_close".into(),
+        Dynamic::from(tick.pre_close.to_f64(tick_size)),
+    );
+    m.insert("volume".into(), Dynamic::from(tick.volume));
+    m.insert("open_interest".into(), Dynamic::from(tick.open_interest));
+    m.insert("bid1".into(), price_dynamic(tick.bid1, tick_size));
+    m.insert("ask1".into(), price_dynamic(tick.ask1, tick_size));
+    m.insert("limit_up".into(), price_dynamic(tick.limit_up, tick_size));
+    m.insert("limit_down".into(), price_dynamic(tick.limit_down, tick_size));
+    m.insert("bids".into(), Dynamic::from(depth_array(&tick.bids, tick_size)));
+    m.insert("asks".into(), Dynamic::from(depth_array(&tick.asks, tick_size)));
+    m
+}
+
+/// 可选价格：缺省时给脚本 `()`，脚本用 `type_of` 或 `is_unit` 判断即可。
+fn price_dynamic(price: Option<Price>, tick_size: f64) -> Dynamic {
+    match price {
+        Some(p) => Dynamic::from(p.to_f64(tick_size)),
+        None => Dynamic::UNIT,
+    }
+}
+
+/// 盘口档位 → `[#{price, volume}]`。
+fn depth_array(levels: &[yixin_core::DepthLevel], tick_size: f64) -> Array {
+    levels
+        .iter()
+        .map(|level| {
+            let mut m = Map::new();
+            m.insert("price".into(), Dynamic::from(level.price.to_f64(tick_size)));
+            m.insert("volume".into(), Dynamic::from(level.volume));
+            Dynamic::from(m)
+        })
+        .collect()
+}
+
+/// 成交 → 脚本 map。
+fn trade_to_map(trade: &Trade, tick_size: f64) -> Map {
+    let mut m = Map::new();
+    m.insert("id".into(), Dynamic::from(trade.id.clone()));
+    m.insert("order_id".into(), Dynamic::from(trade.order_id as i64));
+    m.insert(
+        "instrument".into(),
+        Dynamic::from(trade.instrument.to_string()),
+    );
+    m.insert(
+        "direction".into(),
+        Dynamic::from(direction_str(trade.direction)),
+    );
+    m.insert("offset".into(), Dynamic::from(offset_str(trade.offset)));
+    m.insert("price".into(), Dynamic::from(trade.price.to_f64(tick_size)));
+    m.insert("volume".into(), Dynamic::from(trade.qty));
+    m.insert("time".into(), Dynamic::from(trade.ts.to_string()));
+    m
+}
+
+/// 委托状态变化 → 脚本 map：优先补全本地订单视图里的合约/方向/价格，
+/// 只有在本地找不到（例如重启后柜台回推）时退化为只有回报字段。
+fn order_update_to_map(ctx: &StrategyCtx, update: &OrderUpdate) -> Map {
+    let active = ctx.active_orders();
+    let view = active.iter().find(|o| o.id == update.order_id);
+    let tick_size = view
+        .as_ref()
+        .map(|v| ctx.tick_size(&v.instrument))
+        .unwrap_or(1.0);
+    let mut m = Map::new();
+    m.insert("id".into(), Dynamic::from(update.order_id as i64));
+    m.insert("status".into(), Dynamic::from(update.status.as_str()));
+    m.insert("filled".into(), Dynamic::from(update.filled_qty));
+    m.insert(
+        "last_price".into(),
+        price_dynamic(update.last_price, tick_size),
+    );
+    m.insert("reason".into(), Dynamic::from(update.message.clone()));
+    m.insert("time".into(), Dynamic::from(update.ts.to_string()));
+    if let Some(view) = view {
+        m.insert(
+            "instrument".into(),
+            Dynamic::from(view.instrument.to_string()),
+        );
+        m.insert(
+            "direction".into(),
+            Dynamic::from(direction_str(view.direction)),
+        );
+        m.insert("offset".into(), Dynamic::from(offset_str(view.offset)));
+        m.insert("price".into(), price_dynamic(view.price, tick_size));
+        m.insert("volume".into(), Dynamic::from(view.qty));
+    }
+    m
+}
+
+fn direction_str(direction: Direction) -> &'static str {
+    match direction {
+        Direction::Buy => "buy",
+        Direction::Sell => "sell",
+    }
+}
+
+fn offset_str(offset: Offset) -> &'static str {
+    match offset {
+        Offset::Open => "open",
+        Offset::Close => "close",
+        Offset::CloseToday => "close_today",
+        Offset::CloseYesterday => "close_yesterday",
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use chrono::NaiveDate;
-    use yixin_core::{Account, Money};
+    use yixin_core::{Account, Money, OrderStatus};
+
+    use crate::ctx::OrderView;
 
     fn make_bar(px: f64) -> Bar {
         let d = NaiveDate::from_ymd_opt(2026, 11, 13).unwrap();
@@ -1213,7 +1564,10 @@ fn on_bar(ctx, bar) {
 
     #[test]
     fn script_params_can_be_overridden() {
-        let overrides = HashMap::from([("entry".to_string(), 4000.0), ("lots".to_string(), 3.0)]);
+        let overrides = HashMap::from([
+            ("entry".to_string(), ParamValue::Number(4000.0)),
+            ("lots".to_string(), ParamValue::Number(3.0)),
+        ]);
         let mut s = ScriptStrategy::new("t", SRC, overrides).unwrap();
         let mut ctx = StrategyCtx::new();
         ctx.begin_bar(
@@ -1384,6 +1738,164 @@ fn on_bar(ctx, bar) {
         assert_eq!(orders[0].qty, 5);
     }
 
+    /// 验证：脚本函数内对顶层 `let` 变量的修改是否跨 call_fn 调用持久。
+    #[test]
+    fn rhai_top_level_state_mutated_in_fn_persists() {
+        let vars = new_var_store();
+        let engine = build_engine(vars);
+        let ast = engine
+            .compile(
+                r#"
+let hist = [];
+fn push_hist(ctx, v) {
+    hist.push(v);
+    return hist.len();
+}
+fn peek_hist(ctx) {
+    return hist.len();
+}
+"#,
+            )
+            .unwrap();
+        let mut scope = Scope::new();
+        engine.run_ast_with_scope(&mut scope, &ast).unwrap();
+        let sc = ScriptCtx(crate::StrategyCtx::new());
+        let n1: i64 = engine
+            .call_fn(&mut scope, &ast, "push_hist", (sc.clone(), 1.0))
+            .unwrap();
+        let n2: i64 = engine
+            .call_fn(&mut scope, &ast, "push_hist", (sc.clone(), 2.0))
+            .unwrap();
+        let n3: i64 = engine
+            .call_fn(&mut scope, &ast, "peek_hist", (sc,))
+            .unwrap();
+        assert_eq!(n1, 1, "第一次 push 后长度应为 1");
+        assert_eq!(n2, 2, "函数内 push 必须跨调用持久");
+        assert_eq!(n3, 2, "另一个函数也要能读到同一份状态");
+    }
+
+    #[test]
+    fn script_param_defaults_extracts_numeric_params() {
+        let src = r#"
+let params = #{ lots: 2, entry: 3000.5, name: "rb" };
+fn on_bar(ctx, bar) { }
+"#;
+        let m = script_param_defaults(src).unwrap();
+        assert_eq!(m.get("lots"), Some(&2.0));
+        assert_eq!(m.get("entry"), Some(&3000.5));
+        assert!(!m.contains_key("name"), "字符串参数不进数值覆盖");
+    }
+
+    #[test]
+    fn script_param_defaults_rejects_bad_source() {
+        assert!(matches!(
+            script_param_defaults("fn on_bar( {"),
+            Err(StrategyError::Compile(_))
+        ));
+    }
+
+    #[test]
+    fn typed_text_param_reaches_script_and_stays_out_of_numeric_params() {
+        let src = r#"
+let params = #{ fast: 5, symbol: "SHFE.rb" };
+fn on_bar(ctx, bar) {
+    set_var(ctx, "sym", params.symbol);
+    set_var(ctx, "fast", params.fast);
+}
+"#;
+        let overrides = HashMap::from([("symbol".to_string(), ParamValue::Text("DCE.i".into()))]);
+        let mut s = ScriptStrategy::new("typed", src, overrides).unwrap();
+        let mut ctx = StrategyCtx::new();
+        let bar = make_bar(3000.0);
+        ctx.begin_bar(&bar, &[], Account::new(Money::ZERO));
+        s.on_bar(&mut ctx, &bar).unwrap();
+
+        let vars = vars_of(&s);
+        assert_eq!(vars["sym"], "DCE.i", "文本覆盖应原样进入脚本");
+        assert_eq!(vars["fast"], "5", "未覆盖的数字参数保持默认值");
+        assert_eq!(s.params()["fast"], 5.0);
+        assert!(
+            !s.params().contains_key("symbol"),
+            "文本参数不进入数值参数快照（不参与扫参）"
+        );
+    }
+
+    #[test]
+    fn multi_period_bars_and_series_aggregate_upward() {
+        let src = r#"
+fn on_bar(ctx, bar) {
+    let h = bars(ctx, "15m", 2);
+    set_var(ctx, "n", h.len());
+    set_var(ctx, "hi", h[0].high);
+    set_var(ctx, "last_time", h[1].time);
+    set_var(ctx, "c_last", series(ctx, "15m", "close", 2)[1]);
+    // 未知字段返回空数组，参数写错时脚本能自己发现。
+    set_var(ctx, "bad", series(ctx, "15m", "nope", 2).len());
+}
+"#;
+        let mut s = ScriptStrategy::new("mtf", src, HashMap::new()).unwrap();
+        let mut ctx = StrategyCtx::new();
+        ctx.set_bar_period("1m");
+        let day = chrono::NaiveDate::from_ymd_opt(2026, 11, 13).unwrap();
+        let mut last = None;
+        for (px, minute) in [(3000.0, 0u32), (3010.0, 5), (3020.0, 14), (3030.0, 15)] {
+            let tick = Price::from_f64(px, 1.0);
+            let bar = Bar::new(
+                "SHFE.rb2601".parse().unwrap(),
+                day,
+                day.and_hms_opt(9, minute, 0).unwrap(),
+                tick,
+                tick,
+                tick,
+                tick,
+                10,
+                100,
+            );
+            ctx.begin_bar(&bar, &[], Account::new(Money::ZERO));
+            last = Some(bar);
+        }
+        s.on_bar(&mut ctx, &last.unwrap()).unwrap();
+
+        let vars = vars_of(&s);
+        assert_eq!(vars["n"], "2", "09:00-09:14 与 09:15 各一根 15m");
+        assert_eq!(vars["hi"], "3020", "15m 最高价取桶内极值");
+        assert_eq!(vars["c_last"], "3030");
+        assert_eq!(vars["bad"], "0");
+        assert!(
+            vars["last_time"].starts_with("2026-11-13 09:15"),
+            "聚合 bar 的时间取桶起点，与离线口径一致：{}",
+            vars["last_time"]
+        );
+    }
+
+    #[test]
+    fn param_schema_reports_kind_and_defaults() {
+        let src = r#"
+let params = #{ fast: 5, ratio: 0.25, symbol: "SHFE.rb", enabled: true };
+fn on_bar(ctx, bar) { }
+"#;
+        let schema = script_param_schema(src).unwrap();
+        let by_name = |n: &str| schema.iter().find(|p| p.name == n).cloned();
+
+        let fast = by_name("fast").expect("fast 应在 schema 中");
+        assert_eq!(fast.kind, ParamKind::Number);
+        assert_eq!(fast.default_number, Some(5.0));
+        assert_eq!(fast.default_text, None);
+
+        let ratio = by_name("ratio").unwrap();
+        assert_eq!(ratio.kind, ParamKind::Number);
+        assert_eq!(ratio.default_number, Some(0.25));
+
+        let symbol = by_name("symbol").expect("symbol 应在 schema 中");
+        assert_eq!(symbol.kind, ParamKind::Text);
+        assert_eq!(symbol.default_text.as_deref(), Some("SHFE.rb"));
+        assert_eq!(symbol.default_number, None);
+
+        let enabled = by_name("enabled").unwrap();
+        assert_eq!(enabled.kind, ParamKind::Number, "布尔按 0/1 计为数字");
+        assert_eq!(enabled.default_number, Some(1.0));
+    }
+
     #[test]
     fn infinite_loop_is_stopped_by_operation_limit() {
         let src = r#"
@@ -1457,9 +1969,9 @@ fn on_bars(ctx, bars) {
             .unwrap();
         let orders = ctx.drain_orders();
         assert_eq!(orders.len(), 2);
-        assert_eq!(orders[0].instrument.to_string(), "rb2601");
+        assert_eq!(orders[0].instrument.to_string(), "SHFE.rb2601");
         assert_eq!(orders[0].direction, Direction::Buy);
-        assert_eq!(orders[1].instrument.to_string(), "hc2601");
+        assert_eq!(orders[1].instrument.to_string(), "SHFE.hc2601");
         assert_eq!(orders[1].direction, Direction::Sell);
     }
 
@@ -1472,7 +1984,7 @@ fn on_bars(ctx, bars) {
     ctx.buy("SHFE.rb2601", params.lots);
 }
 "#;
-        let overrides = HashMap::from([("lots".to_string(), 3.0)]);
+        let overrides = HashMap::from([("lots".to_string(), ParamValue::Number(3.0))]);
         let mut s = ScriptPortfolioStrategy::new("pf", src, overrides).unwrap();
         let mut adapter = PortfolioAdapter::new(s);
         let mut ctx = StrategyCtx::new();
@@ -1506,5 +2018,205 @@ fn on_bar(ctx, bar) { }
             is_portfolio_script("fn on_bars( {"),
             Err(StrategyError::Compile(_))
         ));
+    }
+
+    /* ---------- M2-1/M2-2/M2-3/M2-5：脚本回调与撤单 API ---------- */
+
+    fn make_tick() -> Tick {
+        let d = NaiveDate::from_ymd_opt(2026, 11, 13).unwrap();
+        Tick {
+            instrument: "SHFE.rb2601".parse().unwrap(),
+            trading_day: d,
+            dt: d.and_hms_opt(9, 1, 0).unwrap(),
+            last: Price(3050),
+            open: Price(3000),
+            high: Price(3060),
+            low: Price(2990),
+            pre_close: Price(3005),
+            volume: 1234,
+            open_interest: 5678,
+            bid1: Some(Price(3049)),
+            ask1: Some(Price(3051)),
+            limit_up: Some(Price(3300)),
+            limit_down: Some(Price(2700)),
+            bids: vec![yixin_core::DepthLevel {
+                price: Price(3049),
+                volume: 5,
+            }],
+            asks: vec![yixin_core::DepthLevel {
+                price: Price(3051),
+                volume: 7,
+            }],
+        }
+    }
+
+    fn vars_of(s: &ScriptStrategy) -> HashMap<String, String> {
+        s.variables().into_iter().collect()
+    }
+
+    fn make_order_view(id: OrderId, qty: i64, filled: i64, status: OrderStatus) -> OrderView {
+        OrderView {
+            id,
+            instrument: "SHFE.rb2601".parse().unwrap(),
+            direction: Direction::Buy,
+            offset: Offset::Open,
+            price: Some(Price(3000)),
+            qty,
+            filled_qty: filled,
+            status,
+        }
+    }
+
+    #[test]
+    fn script_on_tick_sees_depth_and_limits() {
+        let src = r#"
+fn on_tick(ctx, t) {
+    set_var(ctx, "bid1", t.bid1);
+    set_var(ctx, "ask1", t.ask1);
+    set_var(ctx, "limit_up", t.limit_up);
+    set_var(ctx, "bid0", t.bids[0].price);
+    set_var(ctx, "ask0_qty", t.asks[0].volume);
+    set_var(ctx, "pre_close", t.pre_close);
+    set_var(ctx, "volume", t.volume);
+}
+"#;
+        let mut s = ScriptStrategy::new("tick", src, HashMap::new()).unwrap();
+        let mut ctx = StrategyCtx::new();
+        let tick = make_tick();
+        ctx.begin_tick(&tick, &[], Account::new(Money::from_yuan(100_000.0)));
+        s.on_tick(&mut ctx, &tick).unwrap();
+        let vars = vars_of(&s);
+        assert_eq!(vars["bid1"], "3049");
+        assert_eq!(vars["ask1"], "3051");
+        assert_eq!(vars["limit_up"], "3300");
+        assert_eq!(vars["bid0"], "3049");
+        assert_eq!(vars["ask0_qty"], "7");
+        assert_eq!(vars["pre_close"], "3005");
+        assert_eq!(vars["volume"], "1234");
+    }
+
+    #[test]
+    fn script_receives_order_and_trade_callbacks() {
+        let src = r#"
+fn on_order(ctx, o) {
+    set_var(ctx, "order_id", o.id);
+    set_var(ctx, "order_status", o.status);
+    set_var(ctx, "order_filled", o.filled);
+    set_var(ctx, "order_px", o.price);
+    set_var(ctx, "last_px", o.last_price);
+    set_var(ctx, "order_dir", o.direction);
+}
+fn on_trade(ctx, t) {
+    set_var(ctx, "trade_px", t.price);
+    set_var(ctx, "trade_qty", t.volume);
+    set_var(ctx, "trade_offset", t.offset);
+}
+"#;
+        let mut s = ScriptStrategy::new("events", src, HashMap::new()).unwrap();
+        let mut ctx = StrategyCtx::new();
+        let bar = make_bar(3000.0);
+        ctx.begin_bar(&bar, &[], Account::new(Money::from_yuan(100_000.0)));
+        ctx.set_active_orders(vec![make_order_view(
+            7,
+            2,
+            1,
+            OrderStatus::PartiallyFilled,
+        )]);
+
+        let update = OrderUpdate {
+            order_id: 7,
+            status: OrderStatus::Filled,
+            filled_qty: 2,
+            last_price: Some(Price(3001)),
+            message: None,
+            ts: bar.dt,
+        };
+        s.on_order(&mut ctx, &update).unwrap();
+
+        let trade = Trade {
+            id: "T1".to_string(),
+            order_id: 7,
+            instrument: bar.instrument.clone(),
+            trading_day: bar.trading_day,
+            direction: Direction::Buy,
+            offset: Offset::Open,
+            price: Price(3001),
+            qty: 2,
+            ts: bar.dt,
+            commission: Money::ZERO,
+            realized_pnl: Money::ZERO,
+            combo: None,
+        };
+        s.on_trade(&mut ctx, &trade).unwrap();
+
+        let vars = vars_of(&s);
+        assert_eq!(vars["order_id"], "7");
+        assert_eq!(vars["order_status"], "filled");
+        assert_eq!(vars["order_filled"], "2");
+        assert_eq!(vars["order_px"], "3000");
+        assert_eq!(vars["last_px"], "3001");
+        assert_eq!(vars["order_dir"], "buy");
+        assert_eq!(vars["trade_px"], "3001");
+        assert_eq!(vars["trade_qty"], "2");
+        assert_eq!(vars["trade_offset"], "open");
+    }
+
+    #[test]
+    fn script_can_query_and_cancel_orders() {
+        let src = r#"
+fn on_bar(ctx, bar) {
+    let list = orders(ctx);
+    set_var(ctx, "count", list.len());
+    set_var(ctx, "first_id", list[0].id);
+    set_var(ctx, "first_px", list[0].price);
+    set_var(ctx, "first_remaining", list[0].remaining);
+    let ok = cancel(ctx, list[0].id);
+    set_var(ctx, "cancel_ok", ok);
+    let bad = cancel(ctx, 999);
+    set_var(ctx, "cancel_bad", bad);
+    set_var(ctx, "missing_is_unit", type_of(order(ctx, 999)) == "()");
+    set_var(ctx, "cancel_all_n", cancel_all(ctx));
+}
+"#;
+        let mut s = ScriptStrategy::new("cancel", src, HashMap::new()).unwrap();
+        let mut ctx = StrategyCtx::new();
+        let bar = make_bar(3000.0);
+        ctx.begin_bar(&bar, &[], Account::new(Money::from_yuan(100_000.0)));
+        ctx.set_active_orders(vec![
+            make_order_view(7, 3, 1, OrderStatus::PartiallyFilled),
+            make_order_view(8, 1, 0, OrderStatus::Accepted),
+        ]);
+        s.on_bar(&mut ctx, &bar).unwrap();
+
+        let vars = vars_of(&s);
+        assert_eq!(vars["count"], "2");
+        assert_eq!(vars["first_id"], "7");
+        assert_eq!(vars["first_px"], "3000");
+        assert_eq!(vars["first_remaining"], "2");
+        assert_eq!(vars["cancel_ok"], "true");
+        assert_eq!(vars["cancel_bad"], "false", "不存在的委托撤单应返回 false");
+        assert_eq!(vars["missing_is_unit"], "true");
+        assert_eq!(vars["cancel_all_n"], "2", "第一笔已登记过，仍按全部在途计数");
+        let mut cancels = ctx.drain_cancels();
+        cancels.sort();
+        assert_eq!(cancels, vec![7, 8]);
+    }
+
+    #[test]
+    fn runtime_error_reports_instance_and_line() {
+        let src = r#"
+fn on_bar(ctx, bar) {
+    throw "boom";
+}
+"#;
+        let mut s = ScriptStrategy::new("errdemo", src, HashMap::new()).unwrap();
+        let mut ctx = StrategyCtx::new();
+        let bar = make_bar(3000.0);
+        ctx.begin_bar(&bar, &[], Account::new(Money::ZERO));
+        let err = s.on_bar(&mut ctx, &bar).unwrap_err();
+        let msg = err.to_string();
+        assert!(msg.contains("errdemo"), "错误应带实例名：{msg}");
+        assert!(msg.contains("on_bar"), "错误应带回调名：{msg}");
+        assert!(msg.contains("行"), "错误应带脚本行号：{msg}");
     }
 }

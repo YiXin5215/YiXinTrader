@@ -34,6 +34,7 @@ impl LiveEngine {
             slots: self.slot_views(),
             algos: self.algo_views(),
             portfolio_greeks: self.portfolio_greeks(),
+            bar_period: self.config.bar_period.as_str().to_string(),
         }
     }
 

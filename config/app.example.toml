@@ -9,7 +9,7 @@
 initial_balance = 1000000.0
 slippage_ticks = 1
 market_protect_ticks = 0
-default_instrument = "rb"
+default_instrument = "SHFE.rb"
 default_period = "1d"
 record_ticks = true
 auto_fetch_on_start = true

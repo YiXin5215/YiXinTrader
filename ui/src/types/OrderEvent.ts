@@ -22,6 +22,6 @@ stop_price: number | null, qty: number, status: OrderStatus, filled_qty: number,
  */
 avg_fill_price: number | null, message: string | null, 
 /**
- * 归属组合标签（套利腿）。
+ * 归属组合标签（组合脚本各腿）。
  */
 combo: string | null, };

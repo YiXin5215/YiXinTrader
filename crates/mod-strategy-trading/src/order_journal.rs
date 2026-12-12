@@ -43,7 +43,7 @@ pub struct OrderEvent {
     /// 成交均价（tick 数）。
     pub avg_fill_price: Option<f64>,
     pub message: Option<String>,
-    /// 归属组合标签（套利腿）。
+    /// 归属组合标签（组合脚本各腿）。
     pub combo: Option<String>,
 }
 
@@ -303,7 +303,7 @@ mod tests {
         let text = std::fs::read_to_string(path).unwrap();
         let ev: OrderEvent = serde_json::from_str(text.lines().next().unwrap()).unwrap();
         assert_eq!(ev.order_id, 7);
-        assert_eq!(ev.instrument, "rb2601");
+        assert_eq!(ev.instrument, "SHFE.rb2601");
         assert_eq!(ev.qty, 2);
         assert_eq!(ev.status, OrderStatus::Accepted);
     }

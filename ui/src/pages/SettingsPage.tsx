@@ -2,12 +2,11 @@ import { useEffect, useState } from "react";
 import { api } from "../api";
 import { CompliancePanel } from "../components/CompliancePanel";
 import { errorText } from "../format";
-import type { ProductKind } from "../modules/types";
 import type { AppConfig, AppInfo, RuntimeMetrics, SystemHealth } from "../types";
 import { Card, Empty, ErrorBanner, Field, Stat } from "../ui";
 import { applyZoom, loadZoom, ZOOM_STEPS, type ZoomLevel } from "../uiZoom";
 
-export default function SettingsPage({ product = "strategy" }: { product?: ProductKind }) {
+export default function SettingsPage() {
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -413,9 +412,9 @@ export default function SettingsPage({ product = "strategy" }: { product?: Produ
               <table>
                 <thead>
                   <tr>
-                    <th>检查项</th>
-                    <th>状态</th>
-                    <th>说明</th>
+                    <th scope="col">检查项</th>
+                    <th scope="col">状态</th>
+                    <th scope="col">说明</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -461,31 +460,31 @@ export default function SettingsPage({ product = "strategy" }: { product?: Produ
             <table>
               <tbody>
                 <tr>
-                  <th>系统名称</th>
-                  <td className="mono">{product === "arbitrage" ? "YiXinArbitrage" : "YiXinTrader"}</td>
-                  <th>版本号</th>
+                  <th scope="col">系统名称</th>
+                  <td className="mono">YiXinTrader</td>
+                  <th scope="col">版本号</th>
                   <td className="mono">{info.version}</td>
                 </tr>
                 <tr>
-                  <th>包大小</th>
+                  <th scope="col">包大小</th>
                   <td className="mono">{info.package_size_mb.toFixed(1)} MB</td>
-                  <th>App 类型</th>
+                  <th scope="col">App 类型</th>
                   <td>{info.app_type}</td>
                 </tr>
                 <tr>
-                  <th>AppID</th>
+                  <th scope="col">AppID</th>
                   <td className="mono">{info.app_id || "-"}</td>
-                  <th>柜台（经纪商代码）</th>
+                  <th scope="col">柜台（经纪商代码）</th>
                   <td className="mono">{info.broker_id || "-"}</td>
                 </tr>
                 <tr>
-                  <th>交易前置</th>
+                  <th scope="col">交易前置</th>
                   <td className="mono">{info.td_front || "-"}</td>
-                  <th>CTP 构建</th>
+                  <th scope="col">CTP 构建</th>
                   <td>{info.ctp ? "已启用" : "未启用"}</td>
                 </tr>
                 <tr>
-                  <th>数据根目录</th>
+                  <th scope="col">数据根目录</th>
                   <td className="mono" colSpan={3}>
                     {info.root}
                   </td>

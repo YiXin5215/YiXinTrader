@@ -8,6 +8,7 @@
 pub mod account_book;
 pub mod algos;
 pub mod backtest;
+pub mod compare;
 pub mod config;
 pub mod errors;
 pub mod live;
@@ -27,6 +28,9 @@ pub use algos::{
     pov_slice_qty, twap_slice_qty,
 };
 pub use backtest::BacktestEngine;
+pub use compare::{
+    CompareOptions, CompareReport, Mismatch, TradeLeg, compare_trades,
+};
 pub use config::{
     BacktestConfig, BacktestResult, DailyEquity, EquityPoint, LogEntry, Progress, RiskRejectRecord,
 };
