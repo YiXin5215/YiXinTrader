@@ -149,7 +149,7 @@ fn start_md_gateway(
         .map_err(|e| format!("合约非法 {instrument}: {e}"))?;
     if id.is_continuous() {
         return Err(format!(
-            "{id} 是主力连续代码，CTP 订阅需要具体合约（如 rb2601）"
+            "{id} 是主力连续代码，CTP 订阅需要具体合约（如 SHFE.rb2601）"
         ));
     }
     let config = state.config();
@@ -423,7 +423,7 @@ pub(crate) fn md_subscribe(
         .map_err(|e| format!("合约非法 {instrument}: {e}"))?;
     if id.is_continuous() {
         return Err(format!(
-            "{id} 是主力连续代码，CTP 订阅需要具体合约（如 rb2601）"
+            "{id} 是主力连续代码，CTP 订阅需要具体合约（如 SHFE.rb2601）"
         ));
     }
     let running = state

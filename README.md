@@ -59,7 +59,7 @@ Rust 编写的**开源期货 CTA 量化交易系统**：**行情数据 → 策�
 | 金额 | `Money(i64)`，单位为分；前后端传输同样用分 |
 | 撮合 | T 根收盘出信号 → **T+1 开盘成交**；市价单加滑点，限价单按可成交价；成交价钳制在涨跌停内 |
 | 交易日 | 夜盘归属下一交易日；绩效按交易日聚合，夏普按 252 个交易日年化 |
-| 合约代码 | 沿用 CTP 原生写法（`rb2601`、`MA605`、`IF2611`）；主力连续省略月份，交易所由品种前缀推断 |
+| 合约代码 | 全项目统一用「交易所.合约」（`SHFE.rb2601`、`CZCE.MA605`、`CFFEX.IF2611`）；主力连续省略月份（`SHFE.rb`）。解析仍兼容 CTP 原生写法（`rb2601`），输出与落盘始终带交易所前缀 |
 | 账户 | `AccountBook` 是唯一入账点；网关只报增量，费用由引擎统一计算 |
 | 风控 | 手数、持仓、日亏损、报撤单次数、限价偏离、交易时段；熔断仅禁止开仓 |
 | 优化 | 支持 walk-forward：样本内调参、样本外验证，按样本外表现排序 |
@@ -88,8 +88,7 @@ crates/
   app/                  应用框架：配置/DTO/路径/数据服务 + 模块注册框架（Module / StrategyFactory）
   mod-strategy-trading/ 策略交易模块：策略管理、回测、优化、实盘交易与合规模块
   cli/                  命令行入口（`yixin`）
-src-tauri/              共享桌面壳（Tauri 2 lib：命令 / 状态 / 事件，排除在 cargo workspace 之外）
-apps/strategy/          策略交易应用入口（Tauri 2 薄壳 + 独立 workspace，链接 ../../../src-tauri）
+src-tauri/              桌面壳（Tauri 2 应用：入口 main.rs + 命令 / 状态 / 事件，独立 workspace）
 ui/                     React + TypeScript 前端（`src/modules/` 为页面模块注册表，构建到 ui/dist）
 config/         app.toml（资金/风控/CTP 账户，从 app.example.toml 复制）、instruments.toml（合约规格）、products.toml（品种基本面）
 strategies/     Rhai 策略脚本
@@ -125,8 +124,16 @@ cargo run -p yixin-cli -- backtest --instrument rb --strategy sma --fast 5 --slo
 # 完整结果：逐 bar 权益 + 成交明细（JSON）
 cargo run -p yixin-cli -- backtest --instrument rb --full
 
-# 网格优化，按 卡玛 → 夏普 → 年化 排序
+# 撮合与交易成本覆盖：滑点、参与率、保证金优惠、策略参数
+cargo run -p yixin-cli -- backtest --instrument rb --slippage-ticks 2 --max-fill-participation 0.1 --margin-discount 0.5 --param fast=3
+# tick 级回测 + 蒙特卡洛鲁棒性检验
+cargo run -p yixin-cli -- backtest --instrument rb --tick --monte-carlo
+
+# 网格 / 随机 / 遗传优化，按 卡玛 → 夏普 → 年化 排序
 cargo run -p yixin-cli -- optimize --instrument rb --fast 3,5,8,13 --slow 20,40,60 --top 10
+cargo run -p yixin-cli -- optimize --mode random --samples 200 --seed 7 --grid fast=3,5,8 --grid slow=20,60
+cargo run -p yixin-cli -- optimize --mode ga --population-size 40 --generations 20 --split 0.7
+cargo run -p yixin-cli -- optimize --strategy script:donchian_breakout --grid entry=10,20,30 --grid exit=5,10 --json
 
 # walk-forward：前 70% 调参、后 30% 验证，按样本外表现排序
 cargo run -p yixin-cli -- optimize --instrument rb --strategy sma --fast 3,5,8 --slow 20,40 --split 0.7
@@ -139,10 +146,40 @@ cargo run -p yixin-cli -- backtest --instrument rb --strategy script:donchian_br
 cargo run -p yixin-cli -- backtest --instrument rb --strategy breakout --report
 cargo run -p yixin-cli -- report --instrument rb --strategy sma --out output\rb.html
 
-# 数据质量体检 / 数据集列表 / 脚本列表
-cargo run -p yixin-cli -- quality --instrument rb
+# 数据管理：列表、详情、在线拉取 / 补齐、合约、tick、就绪度、导出、删除、清空、巡检
 cargo run -p yixin-cli -- data
+cargo run -p yixin-cli -- data info
+cargo run -p yixin-cli -- data fetch --instrument rb --period 1m --source sina --from 2024-01-01
+cargo run -p yixin-cli -- data update --instrument rb
+cargo run -p yixin-cli -- data update --all
+cargo run -p yixin-cli -- data contracts --exchange SHFE --product rb
+cargo run -p yixin-cli -- data ticks
+cargo run -p yixin-cli -- data ticks --instrument rb --limit 20
+cargo run -p yixin-cli -- data readiness --instrument rb --period 1m --from 2024-01-01
+cargo run -p yixin-cli -- data export --instrument rb --format parquet
+cargo run -p yixin-cli -- data delete --instrument rb --from 2024-03-01 --to 2024-03-31          # 仅预览
+cargo run -p yixin-cli -- data delete --instrument rb --from 2024-03-01 --to 2024-03-31 --yes    # 真正删除
+cargo run -p yixin-cli -- data clear                                                           # 仅预览
+cargo run -p yixin-cli -- data clear --scope ticks --yes
+cargo run -p yixin-cli -- data validate
+cargo run -p yixin-cli -- data cleanup-legacy
+
+# 策略脚本管理：查看、默认参数、保存、版本、回滚
 cargo run -p yixin-cli -- strategies
+cargo run -p yixin-cli -- strategies show donchian_breakout
+cargo run -p yixin-cli -- strategies defaults donchian_breakout
+cargo run -p yixin-cli -- strategies save my_strategy --file .\my_strategy.rhai
+Get-Content .\my_strategy.rhai | cargo run -p yixin-cli -- strategies save my_strategy --file -
+cargo run -p yixin-cli -- strategies versions my_strategy
+cargo run -p yixin-cli -- strategies version my_strategy --version 1
+cargo run -p yixin-cli -- strategies rollback my_strategy --version 1
+
+# 模拟回放计划（bar / tick），校验数据与流速
+cargo run -p yixin-cli -- replay --instrument rb --from 2024-01-01 --interval-ms 60
+cargo run -p yixin-cli -- replay --instrument rb --tick --interval-ms 100
+
+# 数据质量体检
+cargo run -p yixin-cli -- quality --instrument rb
 ```
 
 导入 CSV（列：`date[,time],open,high,low,close,volume[,open_interest]`）：
@@ -171,24 +208,25 @@ npm --prefix ui run dev
 .\build.bat
 ```
 
-八个页面，全部走同一套后端命令：
+九个页面，全部走同一套后端命令：
 
 | 页面 | 快捷键 | 内容 |
 | --- | --- | --- |
 | 交易 | Alt+1 | 自选合约、K 线 + 成交量 + MA、盘口、手工下单、算法单、策略实例 |
-| 账户风控 | Alt+2 | 资金与实时风险指标、告警留痕、委托流水、柜台对账、持仓历史 |
-| 策略 | Alt+3 | Rhai 脚本编辑与编译校验 |
-| 回测 | Alt+4 | 绩效 / 权益曲线 / 月度收益 / 成交明细，进度条与取消，一键导出 HTML 报告 |
-| 优化 | Alt+5 | 网格扫描 + 样本内 / 外 walk-forward，后台执行并显示已耗时 |
-| 数据 | Alt+6 | 生成 / 导入 / 覆盖度 / 质量体检 |
-| 品种 | Alt+7 | 合约规格、基本面与交易费率维护 |
-| 设置 | Alt+8 | 资金 / 风控 / CTP 账户 |
+| 账户 | Alt+2 | 资金、净值归因、交易记录、柜台对账、持仓历史 |
+| 风控 | Alt+3 | 实时风险指标、交易监测、VaR 与组合希腊字母、告警流水、连接监测 |
+| 策略 | Alt+4 | Rhai 脚本编辑与编译校验 |
+| 回测 | Alt+5 | 绩效 / 权益曲线 / 月度收益 / 成交明细，进度条与取消，一键导出 HTML 报告 |
+| 优化 | Alt+6 | 网格扫描 + 样本内 / 外 walk-forward，后台执行并显示已耗时 |
+| 数据 | Alt+7 | 生成 / 导入 / 覆盖度 / 质量体检 |
+| 品种 | Alt+8 | 合约规格、基本面与交易费率维护 |
+| 设置 | Alt+9 | 资金 / 风控 / CTP 账户 |
 
 ![桌面端页面切换演示](docs/images/demo.gif)
 
-| 账户风控 | 参数优化 |
+| 账户 | 参数优化 |
 | :---: | :---: |
-| ![账户风控](docs/images/account.png) | ![参数优化](docs/images/optimize.png) |
+| ![账户](docs/images/account.png) | ![参数优化](docs/images/optimize.png) |
 
 | 回测 | 策略 |
 | :---: | :---: |
@@ -211,7 +249,7 @@ npm --prefix ui run dev
 ```powershell
 # 需要 MSVC（或 MinGW）与 CTP API 头文件/库；SDK 不随仓库分发，路径见 crates/gateway-ctp/build.rs
 cargo build -p yixin-gateway-ctp --features ctp
-cd apps\strategy\src-tauri; cargo build --features ctp
+cd src-tauri; cargo build --features ctp
 
 # 或直接使用一键脚本：自动检测 CTP SDK 并编译桌面端 + CLI
 .\build.bat

@@ -20,9 +20,9 @@ strategy: StrategyRef,
  */
 instruments: Array<string>, 
 /**
- * 传给策略的参数覆盖。
+ * 传给策略的参数覆盖；数字参数参与扫参，文本参数原样透传给脚本。
  */
-params: { [key in string]: number }, 
+params: Record<string, number | string>, 
 /**
  * 是否参与事件驱动；出错自动停用后可重新启用。
  */

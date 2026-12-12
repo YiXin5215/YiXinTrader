@@ -56,7 +56,7 @@ export const baseApi = {
 
   /** 当前数据修订号：与 onDataChanged 事件一起做增量刷新。 */
   dataRevision: () => invoke<number>("data_revision"),
-  /** 数据集就绪度预检：与回测/套利/模拟盘门禁同一口径。 */
+  /** 数据集就绪度预检：与回测/模拟盘门禁同一口径。 */
   datasetReadiness: (instrument: string, period: string, from?: string | null, to?: string | null) =>
     invoke<DatasetReadiness>("dataset_readiness", {
       instrument,

@@ -239,16 +239,16 @@ export function OrderJournalPanel({
               <table>
                 <thead>
                   <tr>
-                    <th>时间</th>
-                    <th>成交号</th>
-                    <th>合约</th>
-                    <th>方向</th>
-                    <th>开平</th>
-                    <th>成交价</th>
-                    <th>手数</th>
-                    <th>手续费</th>
-                    <th>平仓盈亏</th>
-                    <th>组合</th>
+                    <th scope="col">时间</th>
+                    <th scope="col">成交号</th>
+                    <th scope="col">合约</th>
+                    <th scope="col">方向</th>
+                    <th scope="col">开平</th>
+                    <th scope="col">成交价</th>
+                    <th scope="col">手数</th>
+                    <th scope="col">手续费</th>
+                    <th scope="col">平仓盈亏</th>
+                    <th scope="col">组合</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -258,7 +258,12 @@ export function OrderJournalPanel({
                       <td className="mono" title={`委托单号 ${t.order_id}`}>
                         {t.id.trim()}
                       </td>
-                      <td className="mono">{t.instrument}</td>
+                      <td>
+                        <span className="mono">{t.instrument}</span>
+                        {specOf.get(t.instrument) && (
+                          <span className="muted small"> · {specOf.get(t.instrument)!.name}</span>
+                        )}
+                      </td>
                       <td>{DIR_TEXT[t.direction] ?? t.direction}</td>
                       <td>{offsetText[t.offset] ?? t.offset}</td>
                       <td className="mono">{priceText(t.price, t.instrument)}</td>
@@ -294,18 +299,18 @@ export function OrderJournalPanel({
               <table>
                 <thead>
                   <tr>
-                    <th>时间</th>
-                    <th>单号</th>
-                    <th>合约</th>
-                    <th>方向</th>
-                    <th>开平</th>
-                    <th>类型</th>
-                    <th>委托价</th>
-                    <th>手数</th>
-                    <th>状态</th>
-                    <th>成交</th>
-                    <th>成交均价</th>
-                    <th>备注</th>
+                    <th scope="col">时间</th>
+                    <th scope="col">单号</th>
+                    <th scope="col">合约</th>
+                    <th scope="col">方向</th>
+                    <th scope="col">开平</th>
+                    <th scope="col">类型</th>
+                    <th scope="col">委托价</th>
+                    <th scope="col">手数</th>
+                    <th scope="col">状态</th>
+                    <th scope="col">成交</th>
+                    <th scope="col">成交均价</th>
+                    <th scope="col">备注</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -318,7 +323,12 @@ export function OrderJournalPanel({
                       <td className="mono" title={`本地单号 ${e.order_id}`}>
                         {e.order_ref || e.order_id}
                       </td>
-                      <td className="mono">{e.instrument}</td>
+                      <td>
+                        <span className="mono">{e.instrument}</span>
+                        {specOf.get(e.instrument) && (
+                          <span className="muted small"> · {specOf.get(e.instrument)!.name}</span>
+                        )}
+                      </td>
                       <td>{DIR_TEXT[e.direction] ?? e.direction}</td>
                       <td>{offsetText[e.offset] ?? e.offset}</td>
                       <td>{TYPE_TEXT[e.order_type] ?? e.order_type}</td>

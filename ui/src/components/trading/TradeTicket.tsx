@@ -203,7 +203,7 @@ export function TradeTicket({
         market,
         order_type: kind,
         stop_price: needsStop ? Number(stopPrice) : null,
-        // 单腿补单是账户级操作，不归属任何套利组合。
+        // 单腿补单是账户级操作，不归属任何组合。
         combo: null,
       });
     } finally {

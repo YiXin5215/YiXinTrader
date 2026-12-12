@@ -18,6 +18,6 @@ order_type: "limit" | "market" | "stop" | "stop_limit" | "fak" | "fok" | null,
  */
 stop_price: number | null, 
 /**
- * 归属套利组合 ID：成对下单/组合平仓时由前端携带，成交继承该标签。
+ * 归属组合 ID：组合平仓时由前端携带，成交继承该标签。
  */
 combo: string | null, };

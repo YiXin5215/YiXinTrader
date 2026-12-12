@@ -3,7 +3,7 @@ import { api } from "../api";
 import { errorText } from "../format";
 import { Icon } from "../icons";
 import type { AccountConfig, AppConfig } from "../types";
-import { ErrorBanner, Field } from "../ui";
+import { ErrorBanner, Field, useFocusTrap } from "../ui";
 
 const LOCAL = "__local__";
 
@@ -41,6 +41,8 @@ export function AccountManager({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  // 强制选择弹窗：不能 Esc 关闭，但焦点必须留在弹窗内。
+  const trapRef = useFocusTrap<HTMLDivElement>();
 
   useEffect(() => {
     void api
@@ -115,9 +117,11 @@ export function AccountManager({
     <div className="modal-mask">
       <div
         className="modal account-modal"
+        ref={trapRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="account-title"
+        tabIndex={-1}
       >
         <div className="modal-title-row">
           <h2 id="account-title">行情源</h2>
@@ -146,6 +150,12 @@ export function AccountManager({
                     onClick={() => setSel(a.name)}
                     role="button"
                     tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setSel(a.name);
+                      }
+                    }}
                   >
                     <span className="account-left">
                       <span className="account-radio">
@@ -285,6 +295,12 @@ export function AccountManager({
                 onClick={() => setSel(LOCAL)}
                 role="button"
                 tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    setSel(LOCAL);
+                  }
+                }}
               >
                 <span className="account-left">
                   <span className="account-radio">{sel === LOCAL ? <Icon name="check" size={14} /> : null}</span>

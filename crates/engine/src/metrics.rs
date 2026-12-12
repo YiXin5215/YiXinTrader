@@ -509,13 +509,21 @@ mod tests {
             Money::ZERO,
         );
         assert_eq!(m.attribution.len(), 2, "两个品种各一行");
-        let rb = m.attribution.iter().find(|a| a.symbol == "rb2601").unwrap();
+        let rb = m
+            .attribution
+            .iter()
+            .find(|a| a.symbol == "SHFE.rb2601")
+            .unwrap();
         assert_eq!(rb.realized_pnl, 200.0);
         assert_eq!(rb.fees, 12.0);
         assert_eq!(rb.trades, 1, "只数平仓笔");
         assert_eq!(rb.win_rate, 100.0);
         assert_eq!(rb.net, 188.0);
-        let au = m.attribution.iter().find(|a| a.symbol == "au2601").unwrap();
+        let au = m
+            .attribution
+            .iter()
+            .find(|a| a.symbol == "SHFE.au2601")
+            .unwrap();
         assert_eq!(au.realized_pnl, -50.0);
         assert_eq!(au.fees, 12.0);
         assert_eq!(au.win_rate, 0.0);

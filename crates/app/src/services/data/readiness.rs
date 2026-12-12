@@ -1,4 +1,4 @@
-//! 数据就绪度：回测、套利、模拟盘开工前的统一口径。
+//! 数据就绪度：回测、模拟盘开工前的统一口径。
 
 use chrono::{NaiveDate, NaiveTime};
 use yixin_core::InstrumentId;
@@ -10,7 +10,7 @@ use crate::error::{AppError, AppResult};
 use super::{DataService, parse_instrument, source_period_of};
 
 impl DataService {
-    /// 数据就绪度预检：回测、套利、模拟盘开工前的统一口径。
+    /// 数据就绪度预检：回测、模拟盘开工前的统一口径。
     ///
     /// `level` 为 `error` 时不应继续（缺数据集、无 K 线、请求起点早于数据起点）；
     /// `warning` 表示可运行但结果会失真（尾部未更新、存在工作日缺口）。
@@ -32,25 +32,23 @@ impl DataService {
         if id.is_continuous() {
             let dir = self.store().dir_for(&id, source_period);
             if !dir.exists() {
-                return self.continuous_readiness(&id, period, source_period, from, to);
+                let mut report = self.continuous_readiness(&id, period, source_period, from, to)?;
+                self.apply_audit_note(&mut report, from, to);
+                return Ok(report);
             }
         }
         let index = match self.store().day_index_cached(&id, source_period) {
             Ok(index) => index,
             Err(DataError::MissingDir(_)) => {
-                return Ok(missing_readiness(&id, period, source_period, from, to));
+                let mut report = missing_readiness(&id, period, source_period, from, to);
+                self.apply_audit_note(&mut report, from, to);
+                return Ok(report);
             }
             Err(e) => return Err(e.into()),
         };
-        Ok(readiness_from_index(
-            &id,
-            period,
-            source_period,
-            index,
-            from,
-            to,
-            Vec::new(),
-        ))
+        let mut report = readiness_from_index(&id, period, source_period, index, from, to, Vec::new());
+        self.apply_audit_note(&mut report, from, to);
+        Ok(report)
     }
 
     /// 主连就绪度：合并同品种各合约的交易日，按拼接后的覆盖区间判定。
@@ -125,7 +123,7 @@ impl DataService {
         ))
     }
 
-    /// 批量就绪检查：任一数据集 `error` 时汇总成一条可读错误，供回测/套利前置门禁使用。
+    /// 批量就绪检查：任一数据集 `error` 时汇总成一条可读错误，供回测前置门禁使用。
     pub fn ensure_ready(
         &self,
         instruments: &[String],

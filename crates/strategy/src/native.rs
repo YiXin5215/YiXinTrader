@@ -20,7 +20,7 @@ pub struct SmaCrossParams {
 impl Default for SmaCrossParams {
     fn default() -> Self {
         SmaCrossParams {
-            instrument: "rb".to_string(),
+            instrument: "SHFE.rb".to_string(),
             fast: 5,
             slow: 20,
             lots: 1,
@@ -162,7 +162,7 @@ pub struct BreakoutParams {
 impl Default for BreakoutParams {
     fn default() -> Self {
         BreakoutParams {
-            instrument: "rb".to_string(),
+            instrument: "SHFE.rb".to_string(),
             entry: 20,
             exit: 10,
             lots: 1,

@@ -420,7 +420,11 @@ impl LiveEngine {
                 slot.trade_count += 1;
                 slot.realized = slot.realized + trade.realized_pnl;
                 slot.commission = slot.commission + trade.commission;
-                let _ = slot.strategy.on_trade(&mut slot.ctx, &trade);
+                if let Err(e) = slot.strategy.on_trade(&mut slot.ctx, &trade) {
+                    tracing::error!(instance = %slot.name, error = %e, "策略实例 on_trade 出错，已自动停用");
+                    slot.enabled = false;
+                    slot.last_error = Some(e.to_string());
+                }
                 for message in slot.ctx.take_logs() {
                     tracing::info!(ts = %ts, instance = %slot.name, "{message}");
                 }

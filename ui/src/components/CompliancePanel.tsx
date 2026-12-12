@@ -151,11 +151,11 @@ export function CompliancePanel() {
           <table>
             <thead>
               <tr>
-                <th>时间</th>
-                <th>类型</th>
-                <th>合约</th>
-                <th>代码</th>
-                <th>说明</th>
+                <th scope="col">时间</th>
+                <th scope="col">类型</th>
+                <th scope="col">合约</th>
+                <th scope="col">代码</th>
+                <th scope="col">说明</th>
               </tr>
             </thead>
             <tbody>

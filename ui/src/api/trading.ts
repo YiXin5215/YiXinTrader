@@ -33,6 +33,9 @@ export const tradingApi = {
   /** 策略实例管理：多实例共享会话账户，实例出错只停用自身。 */
   addInstance: (spec: StrategyInstanceSpec) =>
     invoke<SlotView>("strategy_instance_add", { spec }),
+  /** 一键回放：用编辑器内容临时编译实例，不写 strategies/、不持久化配置。 */
+  addInstanceSource: (spec: StrategyInstanceSpec, source: string) =>
+    invoke<SlotView>("strategy_instance_add_source", { spec, source }),
   removeInstance: (id: number) => invoke<void>("strategy_instance_remove", { id }),
   setInstanceEnabled: (id: number, enabled: boolean) =>
     invoke<void>("strategy_instance_set_enabled", { id, enabled }),

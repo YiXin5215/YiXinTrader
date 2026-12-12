@@ -11,8 +11,10 @@
 //! | [`continuous`] | 主力连续拼接 |
 //! | [`tick`] | tick 落盘统计与查询 |
 //! | [`readiness`] | 数据就绪度预检 |
+//! | [`audit`] | 区间审计、tick 覆盖率与可疑数据旁路清单 |
 //! | [`hub`] | [`DataHub`] 全局数据中枢 |
 
+mod audit;
 mod continuous;
 mod export;
 mod hub;
@@ -169,7 +171,7 @@ mod tests {
         assert_eq!(report.skipped, 1, "损坏数据集应被跳过");
         assert_eq!(report.items.len(), 1);
         assert!(report.errors > 0, "非法 OHLC 应计为错误");
-        assert_eq!(report.items[0].dataset, "rb/1d");
+        assert_eq!(report.items[0].dataset, "SHFE.rb/1d");
         assert!(report.items[0].first_issue.is_some());
 
         // 空库返回空报告而非报错。
@@ -208,7 +210,7 @@ mod tests {
 
         let infos = service.dataset_infos().unwrap();
         assert_eq!(infos.len(), 1);
-        assert_eq!(infos[0].dataset, "rb/1d");
+        assert_eq!(infos[0].dataset, "SHFE.rb/1d");
         assert_eq!(infos[0].bars, 1);
         assert!(infos[0].bytes > 0);
         assert!(infos[0].gaps.is_empty());
@@ -522,7 +524,7 @@ mod tests {
         let rows = service.tick_overview().unwrap();
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].day, "2026-11-13");
-        assert_eq!(rows[0].instrument, "rb2601");
+        assert_eq!(rows[0].instrument, "SHFE.rb2601");
         assert_eq!(rows[0].ticks, 1);
         assert!(rows[0].bytes > 0);
     }
@@ -546,7 +548,7 @@ mod tests {
         std::fs::write(legacy.join("2026.parquet"), b"legacy").unwrap();
 
         let removed = service.cleanup_legacy_periods().unwrap();
-        assert_eq!(removed, vec!["rb/30m".to_string()]);
+        assert_eq!(removed, vec!["SHFE.rb/30m".to_string()]);
         assert!(!legacy.exists());
         assert!(service.store().dir_for(&id, "1d").exists());
         assert!(service.cleanup_legacy_periods().unwrap().is_empty());

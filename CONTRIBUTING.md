@@ -36,7 +36,7 @@ cargo build --workspace
 cargo test --workspace
 ```
 
-桌面端（`apps/strategy` 为 Tauri 薄壳，前端在 `ui/`）：
+桌面端（`src-tauri` 为 Tauri 薄壳，前端在 `ui/`）：
 
 ```powershell
 npm install

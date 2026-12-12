@@ -10,7 +10,7 @@ pub mod sizing;
 use std::collections::HashMap;
 
 use thiserror::Error;
-use yixin_core::{Bar, OrderUpdate, Tick, Trade};
+use yixin_core::{Bar, OrderUpdate, ParamValue, Tick, Trade};
 
 pub use ctx::{MAX_POINTS, OrderView, PositionView, SeriesPoint, StrategyCtx};
 pub use native::{BreakoutParams, BreakoutStrategy, SmaCrossParams, SmaCrossStrategy};
@@ -18,7 +18,10 @@ pub use portfolio::{
     BarSnapshot, PortfolioAdapter, PortfolioConfig, PortfolioCtx, PortfolioStrategy,
     boxed as boxed_portfolio, boxed_with as boxed_portfolio_with,
 };
-pub use script::{ScriptPortfolioStrategy, ScriptStrategy, is_portfolio_script};
+pub use script::{
+    ParamKind, ParamSchema, ScriptPortfolioStrategy, ScriptStrategy, is_portfolio_script,
+    script_engine, script_param_defaults, script_param_schema,
+};
 pub use sizing::{risk_lots, vol_target_lots};
 
 #[derive(Debug, Error)]
@@ -79,7 +82,7 @@ pub trait Strategy: Send {
     }
 
     /// 热加载：替换脚本源码/参数（原生策略默认不支持）。
-    fn reload(&mut self, _source: &str, _params: &HashMap<String, f64>) -> Result<()> {
+    fn reload(&mut self, _source: &str, _params: &HashMap<String, ParamValue>) -> Result<()> {
         Err(StrategyError::InvalidParam("该策略不支持热加载".into()))
     }
 }

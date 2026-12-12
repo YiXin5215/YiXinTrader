@@ -1,6 +1,4 @@
 //! 策略实例管理：新增/移除/启停/重载/改参，以及实例配置的持久化与恢复。
-//!
-//! 仅策略端启用；套利端没有策略实例概念，会话只订阅请求自带合约。
 
 #![cfg(feature = "strategy")]
 
@@ -61,6 +59,8 @@ pub(crate) fn strategy_instance_add(
     state: State<'_, AppState>,
     spec: StrategyInstanceSpec,
 ) -> Result<SlotView, String> {
+    // 转换护栏：原生策略未通过 `yixin compare` 等价性对比前不得上线。
+    yixin_mod_strategy_trading::ensure_allowed(&state.paths, &spec.strategy).map_err(err)?;
     let instrument = spec.instruments.first().cloned().unwrap_or_default();
     let strategy = state
         .registry
@@ -75,6 +75,29 @@ pub(crate) fn strategy_instance_add(
         .map_err(err)?;
     persist_instances(&state, service)?;
     Ok(view)
+}
+
+/// 添加「未保存脚本」实例（一键回放）：直接用编辑器内容编译。
+///
+/// 刻意不写 `instances.json`：重启后没有源码可恢复，持久化只会恢复出空策略。
+#[tauri::command]
+pub(crate) fn strategy_instance_add_source(
+    state: State<'_, AppState>,
+    spec: StrategyInstanceSpec,
+    source: String,
+) -> Result<SlotView, String> {
+    // 单合约口径：合约由实例清单决定，编译时强制注入脚本参数，不用源码里的默认合约。
+    let instrument = spec.instruments.first().cloned().unwrap_or_default();
+    let strategy =
+        yixin_mod_strategy_trading::compile_inline(&spec.strategy, &source, &instrument, &spec.params)
+            .map_err(err)?;
+    let guard = state.trading_ref()?;
+    let service = guard
+        .as_ref()
+        .ok_or_else(|| "当前没有运行中的交易会话".to_string())?;
+    service
+        .add_instance(spec, state.specs(), strategy)
+        .map_err(err)
 }
 
 /// 移除策略实例：引擎摘除并同步持久化配置。
@@ -138,9 +161,12 @@ pub(crate) fn strategy_instance_reload(
 pub(crate) fn strategy_instance_set_params(
     state: State<'_, AppState>,
     id: u64,
-    params: std::collections::HashMap<String, f64>,
+    params: std::collections::HashMap<String, yixin_core::ParamValue>,
 ) -> Result<SlotView, String> {
-    if let Some((k, _)) = params.iter().find(|(_, v)| !v.is_finite()) {
+    if let Some((k, _)) = params
+        .iter()
+        .find(|(_, v)| v.as_f64().is_some_and(|n| !n.is_finite()))
+    {
         return Err(format!("参数 {k} 的值不是有限数字"));
     }
     let guard = state.trading_ref()?;

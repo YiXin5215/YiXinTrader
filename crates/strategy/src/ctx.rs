@@ -54,7 +54,7 @@ impl PositionView {
 
 /// 策略可见的委托快照（引擎在每次回调前刷新，策略只读）。
 ///
-/// 套利策略必须能区分「这一腿被拒了」和「这一腿还在路上」：把在途单当成拒单，
+/// 组合策略必须能区分「这一腿被拒了」和「这一腿还在路上」：把在途单当成拒单，
 /// 会导致补腿/强平与新成交叠加，凭空造出一条反向裸腿。
 #[derive(Debug, Clone, PartialEq)]
 pub struct OrderView {
@@ -62,6 +62,8 @@ pub struct OrderView {
     pub instrument: InstrumentId,
     pub direction: Direction,
     pub offset: Offset,
+    /// 委托价（市价/条件单为 None），脚本可据此判断是否需要撤单重挂。
+    pub price: Option<Price>,
     /// 委托总手数。
     pub qty: i64,
     /// 已成交手数。
@@ -81,6 +83,10 @@ struct Inner {
     current: Option<InstrumentId>,
     series: HashMap<InstrumentId, VecDeque<SeriesPoint>>,
     max_points: usize,
+    /// 本实例 K 线周期（分钟）。0 表示未知（日线等非日内数据），不做多周期聚合。
+    base_minutes: i64,
+    /// 多周期序列缓存：合约 → 周期分钟 → 聚合序列（随 `series` 同步推进）。
+    aggs: HashMap<InstrumentId, HashMap<i64, VecDeque<SeriesPoint>>>,
     positions: HashMap<InstrumentId, PositionView>,
     account: Account,
     orders: Vec<OrderRequest>,
@@ -118,6 +124,8 @@ impl StrategyCtx {
                 current: None,
                 series: HashMap::new(),
                 max_points: MAX_POINTS,
+                base_minutes: 0,
+                aggs: HashMap::new(),
                 positions: HashMap::new(),
                 account: Account::new(yixin_core::Money::ZERO),
                 orders: Vec::new(),
@@ -177,6 +185,87 @@ impl StrategyCtx {
         series.push_back(point);
         while series.len() > max {
             series.pop_front();
+        }
+        // 已登记的多周期缓存同步推进：1m 触发、15m 过滤时无需每根重算整条序列。
+        if let Some(by_minutes) = g.aggs.get_mut(&bar.instrument) {
+            for (minutes, agg) in by_minutes.iter_mut() {
+                Self::merge_point(agg, point, *minutes, max);
+            }
+        }
+    }
+
+    /// 登记本实例的 K 线周期（分钟）：多周期取数据此判断能否聚合。
+    ///
+    /// 引擎在创建/重载实例时调用一次；周期变化会清空聚合缓存，
+    /// 避免新旧周期混在一份序列里。
+    pub fn set_bar_period(&self, period: &str) {
+        let minutes = yixin_core::timeframe::period_minutes(period).unwrap_or(0);
+        let mut g = self.lock();
+        if g.base_minutes != minutes {
+            g.base_minutes = minutes;
+            g.aggs.clear();
+        }
+    }
+
+    /// 按 `period` 取最近 `n` 根序列（不足时返回已有部分，时间正序）。
+    ///
+    /// 周期小于等于实例周期时直接复用原始序列；更大的周期按
+    /// [`yixin_core::timeframe::floor_to_minutes`] 分桶聚合，与离线
+    /// `aggregate_bars` 同口径（首根开盘、末根收盘、极值高低、成交量累加）。
+    /// 日线或非法周期返回空序列：手里的日内数据无法反推日线。
+    pub fn period_series(&self, id: &InstrumentId, period: &str, n: usize) -> Vec<SeriesPoint> {
+        let Some(minutes) = yixin_core::timeframe::period_minutes(period) else {
+            return Vec::new();
+        };
+        let mut g = self.lock();
+        let base = g.base_minutes;
+        if base <= 0 {
+            return Vec::new();
+        }
+        if minutes <= base {
+            return g
+                .series
+                .get(id)
+                .map(|s| s.iter().rev().take(n).rev().copied().collect())
+                .unwrap_or_default();
+        }
+        if !g.aggs.get(id).is_some_and(|m| m.contains_key(&minutes)) {
+            let max = g.max_points;
+            let mut agg = VecDeque::new();
+            if let Some(s) = g.series.get(id) {
+                for p in s.iter().copied() {
+                    Self::merge_point(&mut agg, p, minutes, max);
+                }
+            }
+            g.aggs.entry(id.clone()).or_default().insert(minutes, agg);
+        }
+        g.aggs
+            .get(id)
+            .and_then(|m| m.get(&minutes))
+            .map(|q| q.iter().rev().take(n).rev().copied().collect())
+            .unwrap_or_default()
+    }
+
+    /// 把一根细周期序列点并入聚合序列：同桶内更新高低收与成交量，跨桶时新开一根。
+    fn merge_point(
+        agg: &mut VecDeque<SeriesPoint>,
+        p: SeriesPoint,
+        minutes: i64,
+        max: usize,
+    ) {
+        let bucket = yixin_core::timeframe::floor_to_minutes(p.dt, minutes);
+        if let Some(last) = agg.back_mut() {
+            if last.dt == bucket {
+                last.high = last.high.max(p.high);
+                last.low = last.low.min(p.low);
+                last.close = p.close;
+                last.volume = last.volume.saturating_add(p.volume);
+                return;
+            }
+        }
+        agg.push_back(SeriesPoint { dt: bucket, ..p });
+        while agg.len() > max {
+            agg.pop_front();
         }
     }
 
@@ -371,7 +460,7 @@ impl StrategyCtx {
         self.lock().active_orders.clone()
     }
 
-    /// 该合约是否有在途委托：套利断腿判定必须先排除它，否则「没成交」会被当成「被拒」。
+    /// 该合约是否有在途委托：组合补腿判定必须先排除它，否则「没成交」会被当成「被拒」。
     pub fn has_active_order(&self, id: &InstrumentId) -> bool {
         self.lock()
             .active_orders
@@ -396,8 +485,14 @@ impl StrategyCtx {
     }
 
     /// 请求撤销一笔委托；引擎在回调结束后统一执行。
+    ///
+    /// 同一回调里重复撤同一笔只登记一次：脚本可能先按 id 撤、再 `cancel_all`，
+    /// 重复请求会打到柜台并产生额外的撤单失败回报。
     pub fn cancel(&self, id: OrderId) {
-        self.lock().cancels.push(id);
+        let mut g = self.lock();
+        if !g.cancels.contains(&id) {
+            g.cancels.push(id);
+        }
     }
 
     /// 引擎取走本轮产生的撤单请求。
@@ -482,37 +577,11 @@ impl StrategyCtx {
         );
     }
 
-    /// 卖出止损单：最新价下穿 `stop_price` 后转市价卖出（跌破追空）。
-    pub fn sell_stop(&self, id: &InstrumentId, qty: i64, stop_price: Price) {
-        self.order(
-            id,
-            Direction::Sell,
-            Offset::Open,
-            qty,
-            OrderType::Stop,
-            None,
-            Some(stop_price),
-        );
-    }
-
     /// 平多止损：最新价下穿 `stop_price` 后转市价卖出平仓。
     pub fn close_long_stop(&self, id: &InstrumentId, qty: i64, stop_price: Price) {
         self.order(
             id,
             Direction::Sell,
-            Offset::Close,
-            qty,
-            OrderType::Stop,
-            None,
-            Some(stop_price),
-        );
-    }
-
-    /// 平空止损：最新价上穿 `stop_price` 后转市价买入平仓。
-    pub fn close_short_stop(&self, id: &InstrumentId, qty: i64, stop_price: Price) {
-        self.order(
-            id,
-            Direction::Buy,
             Offset::Close,
             qty,
             OrderType::Stop,
@@ -604,44 +673,12 @@ impl StrategyCtx {
         self.push_order(req);
     }
 
-    /// 买入止损限价单：触发后按 `price` 挂限价买。
-    pub fn buy_stop_limit(&self, id: &InstrumentId, qty: i64, stop_price: Price, price: Price) {
-        self.order(
-            id,
-            Direction::Buy,
-            Offset::Open,
-            qty,
-            OrderType::StopLimit,
-            Some(price),
-            Some(stop_price),
-        );
-    }
-
     /// 卖出止损限价单：触发后按 `price` 挂限价卖。
     pub fn sell_stop_limit(&self, id: &InstrumentId, qty: i64, stop_price: Price, price: Price) {
         self.order(
             id,
             Direction::Sell,
             Offset::Open,
-            qty,
-            OrderType::StopLimit,
-            Some(price),
-            Some(stop_price),
-        );
-    }
-
-    /// 平多止损限价单：触发后按 `price` 挂限价卖出平仓。
-    pub fn close_long_stop_limit(
-        &self,
-        id: &InstrumentId,
-        qty: i64,
-        stop_price: Price,
-        price: Price,
-    ) {
-        self.order(
-            id,
-            Direction::Sell,
-            Offset::Close,
             qty,
             OrderType::StopLimit,
             Some(price),
@@ -786,6 +823,51 @@ mod tests {
     }
 
     #[test]
+    fn period_series_aggregates_upward_and_reuses_base() {
+        let ctx = StrategyCtx::new();
+        // 实盘/回测启动时声明实例周期；未声明（0）时不做聚合。
+        ctx.set_bar_period("1m");
+        let id: InstrumentId = "SHFE.rb2601".parse().unwrap();
+        let day = NaiveDate::from_ymd_opt(2026, 11, 13).unwrap();
+        for (px, minute) in [(3000.0, 0u32), (3010.0, 5), (3020.0, 14), (3030.0, 15)] {
+            let tick = Price::from_f64(px, 1.0);
+            let bar = Bar::new(
+                id.clone(),
+                day,
+                day.and_hms_opt(9, minute, 0).unwrap(),
+                tick,
+                tick,
+                tick,
+                tick,
+                10,
+                100,
+            );
+            ctx.begin_bar(&bar, &[], Account::new(Money::ZERO));
+        }
+
+        let agg = ctx.period_series(&id, "15m", 5);
+        assert_eq!(agg.len(), 2, "09:00-09:14 一个桶，09:15 新开桶");
+        assert_eq!(agg[0].dt, day.and_hms_opt(9, 0, 0).unwrap());
+        assert_eq!(agg[0].open, 3000.0);
+        assert_eq!(agg[0].high, 3020.0);
+        assert_eq!(agg[0].low, 3000.0);
+        assert_eq!(agg[0].close, 3020.0, "桶内外收盘价取末根");
+        assert_eq!(agg[0].volume, 30, "桶内成交量累加");
+        assert_eq!(agg[1].close, 3030.0);
+
+        // 周期不高于实例周期：直接给原始序列，不重复聚合。
+        assert_eq!(ctx.period_series(&id, "1m", 2).len(), 2);
+        // 日线无法由日内数据反推。
+        assert!(ctx.period_series(&id, "1d", 5).is_empty());
+        assert!(ctx.period_series(&id, "bad", 5).is_empty());
+
+        // 未声明周期的实例同样拒绝多周期取数。
+        let raw = StrategyCtx::new();
+        raw.begin_bar(&bar(3000.0), &[], Account::new(Money::ZERO));
+        assert!(raw.period_series(&id, "15m", 5).is_empty());
+    }
+
+    #[test]
     fn bar_series_is_chronological_with_dt() {
         let ctx = StrategyCtx::new();
         let id: InstrumentId = "SHFE.rb2601".parse().unwrap();
@@ -833,6 +915,7 @@ mod tests {
             instrument: id.clone(),
             direction: Direction::Buy,
             offset: Offset::Open,
+            price: None,
             qty: 1,
             filled_qty: 0,
             status: OrderStatus::Accepted,
@@ -892,6 +975,7 @@ mod tests {
             instrument: id.clone(),
             direction: Direction::Sell,
             offset: Offset::Close,
+            price: None,
             qty: 1,
             filled_qty: 0,
             status: OrderStatus::Accepted,

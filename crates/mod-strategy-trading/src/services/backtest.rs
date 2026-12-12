@@ -16,6 +16,8 @@ use yixin_app::error::{AppError, AppResult};
 use yixin_app::modules::StrategyFactoryRegistry;
 use yixin_app::paths::AppPaths;
 use yixin_app::services::DataService;
+use yixin_app::strategy_params;
+use yixin_core::ParamValue;
 
 use crate::strategy_factory::default_registry;
 
@@ -39,7 +41,7 @@ impl BacktestService {
     /// 用已加载的日历构造，避免每次回测重复读交易日历文件。
     ///
     /// 默认只挂策略交易模块自己的工厂；壳层装配好完整注册表后可用
-    /// [`Self::with_registry`] 覆盖（套利策略由套利模块提供）。
+    /// [`Self::with_registry`] 覆盖（如外部模块注册的策略）。
     pub fn with_calendar(
         paths: AppPaths,
         specs: Arc<InstrumentSpecs>,
@@ -75,9 +77,9 @@ impl BacktestService {
         )
     }
 
-    /// 回测涉及的合约（含价差策略的两腿），与 [`Self::load_bars`] 口径一致。
+    /// 回测涉及的合约（含组合策略的多腿），与 [`Self::load_bars`] 口径一致。
     fn instruments_of(req: &BacktestRequest) -> Vec<String> {
-        // 价差策略的两腿必须同时加载；调用方漏传 instruments 时自动补齐，避免静默不成交。
+        // 组合策略的多腿必须同时加载；调用方漏传 instruments 时自动补齐，避免静默不成交。
         req.all_instruments()
     }
 
@@ -154,7 +156,7 @@ impl BacktestService {
                 req.initial_balance.unwrap_or(self.config.initial_balance),
             ),
             slippage_ticks: req.slippage_ticks.unwrap_or(self.config.slippage_ticks),
-            // 参与率上限：套利双腿流动性差异大，全额成交会系统性高估价差收益。
+            // 参与率上限：多合约流动性差异大，全额成交会系统性高估收益。
             max_fill_participation: req
                 .max_fill_participation
                 .filter(|v| v.is_finite() && *v > 0.0)
@@ -174,23 +176,25 @@ impl BacktestService {
         }
     }
 
+    /// 构建策略：请求里的参数打底（含文本参数），扫参组合只覆盖数字项。
     pub fn build_strategy(
         &self,
         req: &BacktestRequest,
-        params: &HashMap<String, f64>,
+        overrides: &HashMap<String, f64>,
     ) -> AppResult<Box<dyn Strategy>> {
+        let params = strategy_params::merge_numeric(&req.params, overrides);
         self.registry
-            .build(&req.strategy, &req.instrument, params, &self.paths)
+            .build(&req.strategy, &req.instrument, &params, &self.paths)
     }
 
     pub fn run(&self, req: &BacktestRequest) -> AppResult<BacktestResult> {
         if req.is_tick() {
             // tick 模式：K 线数据集可能不存在，门禁改为「读到的 tick 非空」。
-            return self.run_with_params(req, &req.params);
+            return self.run_with_params(req, &HashMap::new());
         }
         // 门禁只在入口做一次：参数优化的每个组合复用同一批数据，不能逐次扫描目录。
         self.preflight(req)?;
-        self.run_with_params(req, &req.params)
+        self.run_with_params(req, &HashMap::new())
     }
 
     /// 带进度回调的回测：回调返回 `false` 即中止。
@@ -204,15 +208,41 @@ impl BacktestService {
     ) -> AppResult<BacktestResult> {
         if req.is_tick() {
             let ticks = self.load_ticks(req)?;
-            let strategy = self.build_strategy(req, &req.params)?;
-            let engine = BacktestEngine::new(self.build_config(req), self.specs.clone(), strategy);
+            let strategy = self.build_strategy(req, &HashMap::new())?;
+            let engine = BacktestEngine::new(self.build_config(req), self.specs.clone(), strategy)
+            .with_bar_period(&req.period);
             return Ok(engine.run_ticks(&ticks, bar_seconds_of(&req.period), Some(progress))?);
         }
         self.preflight(req)?;
         let bars = self.load_bars(req)?;
-        let strategy = self.build_strategy(req, &req.params)?;
-        let engine = BacktestEngine::new(self.build_config(req), self.specs.clone(), strategy);
+        let strategy = self.build_strategy(req, &HashMap::new())?;
+        let engine = BacktestEngine::new(self.build_config(req), self.specs.clone(), strategy)
+            .with_bar_period(&req.period);
         Ok(engine.run(&bars, Some(progress))?)
+    }
+
+    /// 用编辑器里的内容临时回测（M5 一键回测）：源码不落盘、不走注册表。
+    ///
+    /// 门禁、撮合参数与 [`Self::run_with_progress`] 完全一致，只有策略来源不同；
+    /// 编译错误（含行列号）在这里直接返回，前端按语法错误展示。
+    pub fn run_source(
+        &self,
+        req: &BacktestRequest,
+        source: &str,
+        progress: Option<&mut dyn FnMut(yixin_engine::Progress) -> bool>,
+    ) -> AppResult<BacktestResult> {
+        let strategy = crate::inline::compile(&req.strategy, source, &req.instrument, &req.params)?;
+        if req.is_tick() {
+            let ticks = self.load_ticks(req)?;
+            let engine = BacktestEngine::new(self.build_config(req), self.specs.clone(), strategy)
+                .with_bar_period(&req.period);
+            return Ok(engine.run_ticks(&ticks, bar_seconds_of(&req.period), progress)?);
+        }
+        self.preflight(req)?;
+        let bars = self.load_bars(req)?;
+        let engine = BacktestEngine::new(self.build_config(req), self.specs.clone(), strategy)
+            .with_bar_period(&req.period);
+        Ok(engine.run(&bars, progress)?)
     }
 
     pub fn run_with_params(
@@ -236,7 +266,8 @@ impl BacktestService {
         bars: &[Bar],
     ) -> AppResult<BacktestResult> {
         let strategy = self.build_strategy(req, params)?;
-        let engine = BacktestEngine::new(self.build_config(req), self.specs.clone(), strategy);
+        let engine = BacktestEngine::new(self.build_config(req), self.specs.clone(), strategy)
+            .with_bar_period(&req.period);
         Ok(engine.run(bars, None)?)
     }
 
@@ -248,7 +279,8 @@ impl BacktestService {
         ticks: &[yixin_core::Tick],
     ) -> AppResult<BacktestResult> {
         let strategy = self.build_strategy(req, params)?;
-        let engine = BacktestEngine::new(self.build_config(req), self.specs.clone(), strategy);
+        let engine = BacktestEngine::new(self.build_config(req), self.specs.clone(), strategy)
+            .with_bar_period(&req.period);
         Ok(engine.run_ticks(ticks, bar_seconds_of(&req.period), None)?)
     }
 
@@ -319,17 +351,15 @@ impl BacktestService {
     pub fn report_meta(
         &self,
         req: &BacktestRequest,
-        params: &HashMap<String, f64>,
+        params: &HashMap<String, ParamValue>,
     ) -> AppResult<ReportMeta> {
-        // 价差组合按 A 腿取最小变动价位，标题与标的名展示双腿。
-        let (tick_instrument, display_instrument) = match req.strategy.legs() {
-            Some((leg_a, leg_b)) => (leg_a, format!("{leg_a} / {leg_b}")),
-            None => (req.instrument.as_str(), req.instrument.clone()),
-        };
-        let tick_size = tick_instrument
+        // 单腿策略：最小变动价位取主合约，标题与标的名也用主合约。
+        let tick_size = req
+            .instrument
             .parse::<InstrumentId>()
             .map(|id| self.specs.tick_size(&id))
             .unwrap_or(1.0);
+        let display_instrument = req.instrument.clone();
         let mut parameters = Vec::new();
         let mut source_hash = None;
         let strategy = match &req.strategy {
@@ -344,93 +374,6 @@ impl BacktestService {
                 parameters.push(("exit".to_string(), exit.to_string()));
                 parameters.push(("lots".to_string(), lots.to_string()));
                 format!("Breakout({entry}/{exit})")
-            }
-            StrategyRef::Spread {
-                leg_a,
-                leg_b,
-                window,
-                entry_z,
-                exit_z,
-                lots,
-                price_space,
-                stop_z,
-                max_hold,
-                min_edge,
-                max_half_life,
-                cooldown,
-                ..
-            } => {
-                parameters.push(("leg_a".to_string(), leg_a.clone()));
-                parameters.push(("leg_b".to_string(), leg_b.clone()));
-                parameters.push(("window".to_string(), window.to_string()));
-                parameters.push(("entry_z".to_string(), entry_z.to_string()));
-                parameters.push(("exit_z".to_string(), exit_z.to_string()));
-                parameters.push(("lots".to_string(), lots.to_string()));
-                parameters.push((
-                    "price_space".to_string(),
-                    price_space.as_deref().unwrap_or("linear").to_string(),
-                ));
-                parameters.push(("stop_z".to_string(), stop_z.to_string()));
-                parameters.push(("max_hold".to_string(), max_hold.to_string()));
-                parameters.push(("min_edge".to_string(), min_edge.to_string()));
-                parameters.push(("max_half_life".to_string(), max_half_life.to_string()));
-                parameters.push(("cooldown".to_string(), cooldown.to_string()));
-                format!("Spread({leg_a}/{leg_b})")
-            }
-            StrategyRef::SpreadOls {
-                leg_a,
-                leg_b,
-                window,
-                entry_z,
-                exit_z,
-                lots,
-                max_lots,
-                price_space,
-                stop_z,
-                max_hold,
-                min_edge,
-                max_half_life,
-                cooldown,
-                ..
-            } => {
-                parameters.push(("leg_a".to_string(), leg_a.clone()));
-                parameters.push(("leg_b".to_string(), leg_b.clone()));
-                parameters.push(("window".to_string(), window.to_string()));
-                parameters.push(("entry_z".to_string(), entry_z.to_string()));
-                parameters.push(("exit_z".to_string(), exit_z.to_string()));
-                parameters.push(("lots".to_string(), lots.to_string()));
-                parameters.push(("max_lots".to_string(), max_lots.to_string()));
-                parameters.push((
-                    "price_space".to_string(),
-                    price_space.as_deref().unwrap_or("linear").to_string(),
-                ));
-                parameters.push(("stop_z".to_string(), stop_z.to_string()));
-                parameters.push(("max_hold".to_string(), max_hold.to_string()));
-                parameters.push(("min_edge".to_string(), min_edge.to_string()));
-                parameters.push(("max_half_life".to_string(), max_half_life.to_string()));
-                parameters.push(("cooldown".to_string(), cooldown.to_string()));
-                format!("SpreadOLS({leg_a}/{leg_b})")
-            }
-            StrategyRef::SpreadFixed {
-                leg_a,
-                leg_b,
-                entry_spread,
-                exit_spread,
-                lots,
-                stop_spread,
-                max_hold,
-                cooldown,
-                ..
-            } => {
-                parameters.push(("leg_a".to_string(), leg_a.clone()));
-                parameters.push(("leg_b".to_string(), leg_b.clone()));
-                parameters.push(("entry_spread".to_string(), entry_spread.to_string()));
-                parameters.push(("exit_spread".to_string(), exit_spread.to_string()));
-                parameters.push(("lots".to_string(), lots.to_string()));
-                parameters.push(("stop_spread".to_string(), stop_spread.to_string()));
-                parameters.push(("max_hold".to_string(), max_hold.to_string()));
-                parameters.push(("cooldown".to_string(), cooldown.to_string()));
-                format!("SpreadFixed({leg_a}/{leg_b})")
             }
             StrategyRef::Script { name } => {
                 let path = self.paths.strategy_file(name);
@@ -488,8 +431,7 @@ impl BacktestService {
         path: Option<PathBuf>,
     ) -> AppResult<PathBuf> {
         let result = self.run(req)?;
-        let meta = self.report_meta(req, &req.params)?;
-        let path = path.unwrap_or_else(|| {
+        let meta = self.report_meta(req, &req.params)?;        let path = path.unwrap_or_else(|| {
             let safe = req.instrument.replace('.', "_");
             self.paths.output_dir().join(format!(
                 "report_{safe}_{}.html",
@@ -548,33 +490,18 @@ mod tests {
         let paths = AppPaths::new(tmp.path());
         let specs = Arc::new(InstrumentSpecs::new());
         let config = AppConfig::default();
-        // 套利策略由套利模块登记；这里装配完整注册表验证参数确实进入引擎。
         let mut registry = yixin_app::modules::StrategyFactoryRegistry::new();
         crate::StrategyTradingModule.register(&mut registry);
-        yixin_mod_arbitrage::ArbitrageModule.register(&mut registry);
         let svc = BacktestService::new(paths, specs, config).with_registry(Arc::new(registry));
 
         let base = BacktestRequest {
             instrument: "SHFE.rb".into(),
             instruments: vec![],
             period: "1d".into(),
-            strategy: StrategyRef::Spread {
-                leg_a: "rb".into(),
-                leg_b: "hc".into(),
-                window: 60,
-                entry_z: 2.0,
-                exit_z: 0.5,
+            strategy: StrategyRef::SmaCross {
+                fast: 5,
+                slow: 20,
                 lots: 1,
-                price_space: None,
-                stop_z: 4.0,
-                max_hold: 0,
-                min_edge: 0.0,
-                max_half_life: 0,
-                cooldown: 5,
-                repair_bars: 2,
-                beta_drift: 0.3,
-                coint_t: -2.86,
-                max_loss: 1500.0,
             },
             from: None,
             to: None,
@@ -608,21 +535,6 @@ mod tests {
             ..base.clone()
         });
         assert_eq!(dirty.margin_discount, 0.0);
-
-        // 新增的风控开关要能通过快照回到策略内部（否则扫参/报告口径对不上）。
-        let strategy = svc.build_strategy(&base, &HashMap::new()).unwrap();
-        let params: HashMap<String, f64> = strategy.params().into_iter().collect();
-        assert_eq!(params.get("repair_bars"), Some(&2.0));
-        assert_eq!(params.get("beta_drift"), Some(&0.3));
-        assert_eq!(params.get("coint_t"), Some(&-2.86));
-        assert_eq!(params.get("max_loss"), Some(&1500.0));
-
-        // 协整阈值是负数，越界值（正值）应被忽略并退回默认 0（关闭），不报错。
-        let mut overrides = HashMap::new();
-        overrides.insert("coint_t".to_string(), 1.5);
-        let fallback = svc.build_strategy(&base, &overrides).unwrap();
-        let params: HashMap<String, f64> = fallback.params().into_iter().collect();
-        assert_eq!(params.get("coint_t"), Some(&-2.86), "非法覆盖被忽略");
     }
 
     #[test]

@@ -88,7 +88,6 @@ pub fn close_legs(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use yixin_core::InstrumentId;
 
     fn position(instrument: &str, today: i64, yesterday: i64) -> Position {
         let mut p = Position::new(instrument.parse().unwrap(), yixin_core::Side::Long);

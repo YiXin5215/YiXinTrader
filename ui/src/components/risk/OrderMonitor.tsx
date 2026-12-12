@@ -78,13 +78,13 @@ export function OrderMonitor({ stats }: { stats?: RiskStats | null }) {
         <table>
           <thead>
             <tr>
-              <th>指标</th>
-              <th>今日</th>
-              <th>近 1 分钟</th>
-              <th>近 1 小时</th>
-              <th>上限</th>
-              <th>使用率</th>
-              <th>最近时刻</th>
+              <th scope="col">指标</th>
+              <th scope="col">今日</th>
+              <th scope="col">近 1 分钟</th>
+              <th scope="col">近 1 小时</th>
+              <th scope="col">上限</th>
+              <th scope="col">使用率</th>
+              <th scope="col">最近时刻</th>
             </tr>
           </thead>
           <tbody>

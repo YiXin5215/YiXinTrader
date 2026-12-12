@@ -63,7 +63,7 @@ pub(crate) fn validate_store_all(
     state.data().validate_store_all(limit).map_err(err)
 }
 
-/// 数据集就绪度预检：与回测/套利门禁同一口径。
+/// 数据集就绪度预检：与回测门禁同一口径。
 #[tauri::command]
 pub(crate) fn dataset_readiness(
     state: State<'_, AppState>,

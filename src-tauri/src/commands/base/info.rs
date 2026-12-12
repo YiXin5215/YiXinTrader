@@ -13,10 +13,6 @@ use crate::state::AppState;
 #[derive(Serialize, ts_rs::TS)]
 pub(crate) struct AppInfo {
     version: String,
-    /// 产品标识：`strategy` / `arbitrage`。
-    product: String,
-    /// 产品显示名：策略交易 / 套利交易。
-    product_name: String,
     root: String,
     config_file: String,
     /// 是否以 `--features ctp` 编译。
@@ -50,11 +46,8 @@ pub(crate) fn app_info(state: State<'_, AppState>) -> AppInfo {
         .iter()
         .find(|a| a.enabled)
         .or_else(|| config.accounts.first());
-    let product = state.product();
     AppInfo {
         version: env!("CARGO_PKG_VERSION").to_string(),
-        product: product.id.to_string(),
-        product_name: product.name.to_string(),
         root: state.paths.root().display().to_string(),
         config_file: state.paths.app_config_file().display().to_string(),
         ctp: cfg!(feature = "ctp"),

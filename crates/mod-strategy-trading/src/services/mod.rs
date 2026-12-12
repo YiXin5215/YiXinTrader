@@ -7,5 +7,5 @@ mod strategy;
 
 pub use backtest::BacktestService;
 pub use optimization::{OptimizationService, metrics_of};
-pub use replay::{ReplayPlan, ReplayService};
+pub use replay::{ReplayPlan, ReplayService, TickReplayPlan};
 pub use strategy::StrategyService;

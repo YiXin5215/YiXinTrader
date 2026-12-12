@@ -78,9 +78,8 @@ export default function OptimizePage({
   instruments: InstrumentSpec[];
   strategies: StrategyInfo[];
 }) {
-  const [form, setForm] = useState<BacktestFormState>(() =>
-    defaultForm("rb", "1d", strategies),
-  );
+  // 合约与周期由「数据」页的数据集决定，表单只留空位，数据就绪后自动选中第一份。
+  const [form, setForm] = useState<BacktestFormState>(() => defaultForm("", "", strategies));
   const [axisRows, setAxisRows] = useState<AxisRow[]>(() => defaultAxes("sma"));
   const [splitText, setSplitText] = useState("");
   const [mode, setMode] = useState<"grid" | "random" | "ga">("grid");
@@ -190,76 +189,79 @@ export default function OptimizePage({
             onChange={setForm}
             instruments={instruments}
             strategies={strategies}
-            compact
           />
           <div className="hr" />
-          <div className="field">
-            <span className="field-label" title="每个参数一行，按起始 → 结束、步进展开候选值">
-              扫描轴 <em className="muted">参数名 / 起始 / 结束 / 步进</em>
-            </span>
-            {axisRows.map((row, i) => {
-              const values = axisValues(row);
-              return (
-                <div key={i} style={{ marginBottom: "0.48rem" }}>
-                  <div className="row gap">
-                    <input
-                      style={{ flex: "1.3 1 0" }}
-                      placeholder="参数名"
-                      value={row.name}
-                      onChange={(e) => patchAxis(i, "name", e.target.value)}
-                    />
-                    <input
-                      style={{ flex: "1 1 0" }}
-                      placeholder="起始"
-                      value={row.start}
-                      onChange={(e) => patchAxis(i, "start", e.target.value)}
-                    />
-                    <input
-                      style={{ flex: "1 1 0" }}
-                      placeholder="结束"
-                      value={row.end}
-                      onChange={(e) => patchAxis(i, "end", e.target.value)}
-                    />
-                    <input
-                      style={{ flex: "1 1 0" }}
-                      placeholder="步进"
-                      value={row.step}
-                      onChange={(e) => patchAxis(i, "step", e.target.value)}
-                    />
-                    <button className="ghost" title="删除该参数轴" onClick={() => removeAxis(i)}>
-                      ×
-                    </button>
+          <div className="grid">
+            <div className="field">
+              <span className="field-label" title="每个参数一行，按起始 → 结束、步进展开候选值">
+                扫描轴 <em className="muted">参数名 / 起始 / 结束 / 步进</em>
+              </span>
+              {axisRows.map((row, i) => {
+                const values = axisValues(row);
+                return (
+                  <div key={i}>
+                    <div className="row gap">
+                      <input
+                        style={{ flex: "1.3 1 0", minWidth: 0 }}
+                        placeholder="参数名"
+                        value={row.name}
+                        onChange={(e) => patchAxis(i, "name", e.target.value)}
+                      />
+                      <input
+                        style={{ flex: "1 1 0", minWidth: 0 }}
+                        placeholder="起始"
+                        value={row.start}
+                        onChange={(e) => patchAxis(i, "start", e.target.value)}
+                      />
+                      <input
+                        style={{ flex: "1 1 0", minWidth: 0 }}
+                        placeholder="结束"
+                        value={row.end}
+                        onChange={(e) => patchAxis(i, "end", e.target.value)}
+                      />
+                      <input
+                        style={{ flex: "1 1 0", minWidth: 0 }}
+                        placeholder="步进"
+                        value={row.step}
+                        onChange={(e) => patchAxis(i, "step", e.target.value)}
+                      />
+                      <button className="ghost" title="删除该参数轴" onClick={() => removeAxis(i)}>
+                        ×
+                      </button>
+                    </div>
+                    {row.name.trim() !== "" && (
+                      <p className="muted small" style={{ margin: "0.2rem 0 0" }}>
+                        {row.name.trim()} = {values.length > 0 ? values.join(", ") : "—"}
+                      </p>
+                    )}
                   </div>
-                  {row.name.trim() !== "" && (
-                    <p className="muted small" style={{ margin: "0.2rem 0 0" }}>
-                      {row.name.trim()} = {values.length > 0 ? values.join(", ") : "—"}
-                    </p>
-                  )}
-                </div>
-              );
-            })}
-            <button className="ghost" style={{ alignSelf: "flex-start" }} onClick={addAxis}>
-              + 添加参数轴
-            </button>
+                );
+              })}
+              <button className="ghost" style={{ alignSelf: "flex-start" }} onClick={addAxis}>
+                + 添加参数轴
+              </button>
+            </div>
+            <div className="grid cols-2">
+              <Field label="样本内比例" hint="0.05~0.95，空则全样本">
+                <input
+                  value={splitText}
+                  placeholder="0.7"
+                  onChange={(e) => setSplitText(e.target.value)}
+                />
+              </Field>
+              <Field label="优化方式" hint="网格全扫 / 随机搜索 / 遗传算法">
+                <select value={mode} onChange={(e) => setMode(e.target.value as typeof mode)}>
+                  <option value="grid">网格搜索</option>
+                  <option value="random">随机搜索</option>
+                  <option value="ga">遗传算法</option>
+                </select>
+              </Field>
+            </div>
+            <p className="muted small">
+              共 {axes.length} 个轴 / {combos} 组组合
+              {split !== null && Number.isFinite(split) ? ` · walk-forward ${split}` : ""}
+            </p>
           </div>
-          <Field label="样本内比例" hint="0.05~0.95，空则全样本">
-            <input
-              value={splitText}
-              placeholder="0.7"
-              onChange={(e) => setSplitText(e.target.value)}
-            />
-          </Field>
-          <Field label="优化方式" hint="网格全扫 / 随机搜索 / 遗传算法">
-            <select value={mode} onChange={(e) => setMode(e.target.value as typeof mode)}>
-              <option value="grid">网格搜索</option>
-              <option value="random">随机搜索</option>
-              <option value="ga">遗传算法</option>
-            </select>
-          </Field>
-          <p className="muted small" style={{ marginBottom: 0 }}>
-            共 {axes.length} 个轴 / {combos} 组组合
-            {split !== null && Number.isFinite(split) ? ` · walk-forward ${split}` : ""}
-          </p>
         </Card>
 
         <Card
@@ -277,19 +279,19 @@ export default function OptimizePage({
               <table>
                 <thead>
                   <tr>
-                    <th>#</th>
+                    <th scope="col">#</th>
                     {keys.map((k) => (
-                      <th key={k}>{k}</th>
+                      <th scope="col" key={k}>{k}</th>
                     ))}
-                    <th>样本内收益</th>
-                    <th>回撤</th>
-                    <th>夏普</th>
-                    <th>卡玛</th>
-                    {hasOos && <th>样本外收益</th>}
-                    {hasOos && <th>样本外回撤</th>}
-                    {hasOos && <th>样本外卡玛</th>}
-                    <th>期末权益</th>
-                    <th>笔数</th>
+                    <th scope="col">样本内收益</th>
+                    <th scope="col">回撤</th>
+                    <th scope="col">夏普</th>
+                    <th scope="col">卡玛</th>
+                    {hasOos && <th scope="col">样本外收益</th>}
+                    {hasOos && <th scope="col">样本外回撤</th>}
+                    {hasOos && <th scope="col">样本外卡玛</th>}
+                    <th scope="col">期末权益</th>
+                    <th scope="col">笔数</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -349,12 +351,12 @@ export default function OptimizePage({
               <table>
                 <thead>
                   <tr>
-                    <th>参与率</th>
-                    <th>总收益</th>
-                    <th>最大回撤</th>
-                    <th>夏普</th>
-                    <th>期末权益</th>
-                    <th>成交笔数</th>
+                    <th scope="col">参与率</th>
+                    <th scope="col">总收益</th>
+                    <th scope="col">最大回撤</th>
+                    <th scope="col">夏普</th>
+                    <th scope="col">期末权益</th>
+                    <th scope="col">成交笔数</th>
                   </tr>
                 </thead>
                 <tbody>

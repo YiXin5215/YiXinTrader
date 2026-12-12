@@ -60,7 +60,7 @@ function InstanceCard(props: {
       <header className="instance-head">
         <span className="instance-id mono">#{slot.id}</span>
         <strong className="instance-name">{slot.name}</strong>
-        <span className={`tag ${slot.enabled ? "up" : ""}`}>
+        <span className={`tag ${slot.enabled ? "ok" : ""}`}>
           {slot.enabled ? "运行" : "已停用"}
         </span>
         <span className="muted small instance-desc">{slot.desc || "-"}</span>
@@ -91,6 +91,12 @@ function InstanceCard(props: {
           </button>
         </span>
       </header>
+
+      {slot.last_error && (
+        <p className="instance-error small" title={slot.last_error}>
+          实例已因报错自动停用：{slot.last_error}（修好脚本后点「重载」恢复）
+        </p>
+      )}
 
       <div className="instance-body">
         <section className="instance-params">
@@ -216,16 +222,20 @@ export function InstancesPanel(props: {
   const [instrumentsText, setInstrumentsText] = useState("");
   const [paramsText, setParamsText] = useState("");
 
-  /** 参数覆盖：空串表示不覆盖；JSON 对象且值全为数字才合法。 */
-  const parseParams = (text: string): Record<string, number> | null => {
+  /** 参数覆盖：空串表示不覆盖；JSON 对象，值可以是数字或文本（脚本参数）。 */
+  const parseParams = (text: string): Record<string, number | string> | null => {
     const t = text.trim();
     if (!t) return {};
     try {
       const obj = JSON.parse(t) as Record<string, unknown>;
       for (const v of Object.values(obj)) {
-        if (typeof v !== "number" || !Number.isFinite(v)) return null;
+        if (typeof v === "number") {
+          if (!Number.isFinite(v)) return null;
+        } else if (typeof v !== "string") {
+          return null;
+        }
       }
-      return obj as Record<string, number>;
+      return obj as Record<string, number | string>;
     } catch {
       return null;
     }
@@ -255,7 +265,7 @@ export function InstancesPanel(props: {
     const insts = instruments();
     if (insts.length === 0) return setErr("至少填写一个合约（须在会话订阅清单内）");
     const params = parseParams(paramsText);
-    if (params === null) return setErr("参数覆盖须为 JSON 对象，且值全为数字");
+    if (params === null) return setErr("参数覆盖须为 JSON 对象，值只能是数字或文本");
     const strategy: StrategyRef =
       kind === "script"
         ? { kind: "script", name: scriptName }
@@ -351,11 +361,11 @@ export function InstancesPanel(props: {
             <input
               value={instrumentsText}
               onChange={(e) => setInstrumentsText(e.target.value)}
-              placeholder="如 SHFE.rb2601 或 rb2601"
+              placeholder="如 SHFE.rb2601"
               style={{ width: "17.6rem" }}
             />
           </Field>
-          <Field label="参数覆盖（JSON，可空）" hint='如 {"n": 20}'>
+          <Field label="参数覆盖（JSON，可空）" hint='如 {"n": 20}；合约由上面「合约」决定，无需写 instrument'>
             <input
               value={paramsText}
               onChange={(e) => setParamsText(e.target.value)}

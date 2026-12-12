@@ -1,6 +1,6 @@
 import { Fragment, useState } from "react";
 import { money, num, signed } from "../../format";
-import { Empty } from "../../ui";
+import { Empty, SortTh } from "../../ui";
 import type { Account, InstrumentSpec, Order, Position, PositionStopView } from "../../types";
 import { ACTIVE_STATUS, toneOf } from "./shared";
 
@@ -161,9 +161,6 @@ export function PositionsTable({
     setEditing(null);
   };
 
-  const sortMark = (key: PositionSortKey) =>
-    sortKey === key ? (sortAsc ? " ↑" : " ↓") : "";
-
   return (
     <>
       <div className="row gap" style={{ padding: "0.64rem 0.96rem", flexWrap: "wrap", alignItems: "center" }}>
@@ -202,28 +199,40 @@ export function PositionsTable({
         <table>
           <thead>
             <tr>
-              <th onClick={() => toggleSort("instrument")} style={{ cursor: "pointer" }}>
-                合约{sortMark("instrument")}
-              </th>
-              <th>方向</th>
-              <th>今仓</th>
-              <th>昨仓</th>
-              <th onClick={() => toggleSort("qty")} style={{ cursor: "pointer" }}>
-                总持仓{sortMark("qty")}
-              </th>
-              <th>可平</th>
-              <th>均价</th>
-              <th>最新</th>
-              <th onClick={() => toggleSort("pnl")} style={{ cursor: "pointer" }}>
-                浮动盈亏{sortMark("pnl")}
-              </th>
-              <th>收益率</th>
-              <th onClick={() => toggleSort("margin")} style={{ cursor: "pointer" }}>
-                保证金{sortMark("margin")}
-              </th>
-              <th>风险度</th>
-              <th>止损止盈</th>
-              {showOps && <th>操作</th>}
+              <SortTh
+                label="合约"
+                active={sortKey === "instrument"}
+                ascending={sortAsc}
+                onClick={() => toggleSort("instrument")}
+              />
+              <th scope="col">方向</th>
+              <th scope="col">今仓</th>
+              <th scope="col">昨仓</th>
+              <SortTh
+                label="总持仓"
+                active={sortKey === "qty"}
+                ascending={sortAsc}
+                onClick={() => toggleSort("qty")}
+              />
+              <th scope="col">可平</th>
+              <th scope="col">均价</th>
+              <th scope="col">最新</th>
+              <SortTh
+                label="浮动盈亏"
+                active={sortKey === "pnl"}
+                ascending={sortAsc}
+                onClick={() => toggleSort("pnl")}
+              />
+              <th scope="col">收益率</th>
+              <SortTh
+                label="保证金"
+                active={sortKey === "margin"}
+                ascending={sortAsc}
+                onClick={() => toggleSort("margin")}
+              />
+              <th scope="col">风险度</th>
+              <th scope="col">止损止盈</th>
+              {showOps && <th scope="col">操作</th>}
             </tr>
           </thead>
           <tbody>
@@ -249,10 +258,11 @@ export function PositionsTable({
               return (
                 <Fragment key={key}>
                   <tr>
-                    <td className="mono">
-                      <button className="cell-link" onClick={() => onPick?.(p.instrument)}>
+                    <td>
+                      <button className="cell-link mono" onClick={() => onPick?.(p.instrument)}>
                         {p.instrument}
                       </button>
+                      {spec && <span className="muted small"> · {spec.name}</span>}
                     </td>
                     <td className={p.side === "long" ? "up" : "down"}>
                       {p.side === "long" ? "多" : "空"}

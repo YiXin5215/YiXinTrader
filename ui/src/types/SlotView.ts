@@ -28,4 +28,8 @@ params: { [key in string]: number },
 /**
  * 运行期变量（只读展示，按策略声明顺序）。
  */
-variables: Array<[string, string]>, };
+variables: Array<[string, string]>, 
+/**
+ * 最后一次回调错误；非空表示实例已被自动停用，需修脚本后热加载重启。
+ */
+last_error: string | null, };

@@ -123,7 +123,7 @@ export interface MarketState {
   mdStale: boolean;
   depth: MdTick | null;
   ticks: TapeTick[];
-  /** 各合约最近一条实时行情（含买卖盘）：套利页等按腿取价的页面直接读取。 */
+  /** 各合约最近一条实时行情（含买卖盘）：按合约取价的页面直接读取。 */
   latestTicks: Record<string, MdTick>;
   updatedAt: string;
 }
@@ -166,7 +166,7 @@ let selectedRef: string | null = state.selected?.instrument ?? null;
 
 /** 每个合约最近一条实时 tick：重新拉取历史 K 线后用它覆盖磁盘旧价。 */
 const tickRef = new Map<string, MdTick>();
-/** 页面按需关注的合约（如套利两腿）：只影响订阅，不写入自选列表。 */
+/** 页面按需关注的合约：只影响订阅，不写入自选列表。 */
 const requestedRef = new Set<string>();
 const startedRef = new Set<string>();
 const retryRef = new Map<string, number>();
@@ -434,7 +434,7 @@ async function syncSource(next: string | undefined) {
     patch({ latestTicks: {}, live: false, liveMsg: "" });
   }
   if (!next) return;
-  // 自选 + 页面按需关注（如套利两腿）+ 当前选中合约一并恢复订阅：
+  // 自选 + 页面按需关注 + 当前选中合约一并恢复订阅：
   // 自选为空时也能让盘口/成交明细拿到实时行情。
   const codes = new Set([...state.custom, ...requestedRef]);
   if (state.selected?.instrument) codes.add(state.selected.instrument);
@@ -571,9 +571,10 @@ function deriveWatchRows(quotes: MarketQuote[], custom: string[], hidden: string
     .sort((a, b) => a.localeCompare(b))
     .map((instrument) => {
       const quote = map.get(instrument) ?? null;
+      const name = specOf(instrument)?.name ?? "";
       const old = prevRowsRef.get(instrument);
-      if (old && old.quote === quote) return old;
-      return { instrument, quote };
+      if (old && old.quote === quote && old.name === name) return old;
+      return { instrument, name, quote };
     });
   prevRowsRef.clear();
   for (const row of rows) prevRowsRef.set(row.instrument, row);

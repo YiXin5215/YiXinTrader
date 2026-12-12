@@ -4,9 +4,10 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use sha2::{Digest, Sha256};
+use yixin_core::ParamValue;
 use yixin_strategy::ScriptStrategy;
 
-use yixin_app::dto::{StrategyInfo, StrategyVersion};
+use yixin_app::dto::{ScriptParamSpec, StrategyInfo, StrategyVersion};
 use yixin_app::error::{AppError, AppResult};
 use yixin_app::paths::AppPaths;
 
@@ -54,6 +55,30 @@ impl StrategyService {
             .map_err(|e| AppError::Config(format!("读取策略 {} 失败: {e}", path.display())))
     }
 
+    /// 脚本顶层 `params` 的数值默认值：回测/实例表单据此预填参数输入框。
+    pub fn param_defaults(&self, name: &str) -> AppResult<HashMap<String, f64>> {
+        yixin_strategy::script_param_defaults(&self.source(name)?)
+            .map_err(|e| AppError::Config(format!("解析策略 {name} 参数失败: {e}")))
+    }
+
+    /// 脚本顶层 `params` 的完整声明（名称、类型、默认值）：参数表单据此选控件。
+    pub fn param_schema(&self, name: &str) -> AppResult<Vec<ScriptParamSpec>> {
+        let schema = yixin_strategy::script_param_schema(&self.source(name)?)
+            .map_err(|e| AppError::Config(format!("解析策略 {name} 参数失败: {e}")))?;
+        Ok(schema
+            .into_iter()
+            .map(|p| ScriptParamSpec {
+                name: p.name,
+                kind: match p.kind {
+                    yixin_strategy::ParamKind::Number => "number".to_string(),
+                    yixin_strategy::ParamKind::Text => "text".to_string(),
+                },
+                default_number: p.default_number,
+                default_text: p.default_text,
+            })
+            .collect())
+    }
+
     /// 保存前必须编译通过，避免把语法错误写进磁盘；保存即生成一个不覆盖的历史版本。
     pub fn save(&self, name: &str, source: &str) -> AppResult<StrategyVersion> {
         ScriptStrategy::new(name, source, HashMap::new())?;
@@ -62,7 +87,7 @@ impl StrategyService {
         self.snapshot(name, source)
     }
 
-    pub fn load(&self, name: &str, params: HashMap<String, f64>) -> AppResult<ScriptStrategy> {
+    pub fn load(&self, name: &str, params: HashMap<String, ParamValue>) -> AppResult<ScriptStrategy> {
         let source = self.source(name)?;
         Ok(ScriptStrategy::new(name, source, params)?)
     }

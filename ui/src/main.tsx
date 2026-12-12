@@ -1,8 +1,8 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
-import type { ProductKind } from "./modules/types";
 import "./styles.css";
+import { applyStoredTheme } from "./theme";
 import { applyStoredZoom } from "./uiZoom";
 
 /**
@@ -37,13 +37,15 @@ applyDpiScale();
 watchResolution();
 window.addEventListener("resize", applyDpiScale);
 applyStoredZoom();
+// 首屏 HTML 里的内联脚本只负责防闪，这里再按同一份存储应用一次，
+// 保证 data-theme 与 useTheme 的初始状态永远来自同一处，不会出现「存了暗色却开着亮色」。
+applyStoredTheme();
 
-// 产品形态由入口 HTML 的 data-product 决定：index.html 为策略交易，arbitrage.html 为套利交易。
+// 单入口：index.html 直接挂载策略交易界面。
 const root = document.getElementById("root") as HTMLElement;
-const product: ProductKind = root.dataset.product === "arbitrage" ? "arbitrage" : "strategy";
 
 ReactDOM.createRoot(root).render(
   <React.StrictMode>
-    <App product={product} />
+    <App />
   </React.StrictMode>,
 );

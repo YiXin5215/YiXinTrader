@@ -30,7 +30,7 @@ pub(crate) struct ManualOrder {
     /// 条件单触发价（元）。
     #[serde(default)]
     stop_price: Option<f64>,
-    /// 归属套利组合 ID：成对下单/组合平仓时由前端携带，成交继承该标签。
+    /// 归属组合 ID：组合平仓时由前端携带，成交继承该标签。
     #[serde(default)]
     combo: Option<String>,
 }
@@ -356,7 +356,7 @@ pub(crate) fn close_position(
     side: Option<String>,
     qty: Option<i64>,
     offset: Option<String>,
-    // 归属套利组合 ID：组合平仓时携带，成交归集回组合账本。
+    // 归属组合 ID：组合平仓时携带，成交归集回组合账本。
     combo: Option<String>,
 ) -> Result<CloseReport, String> {
     let filter_id = instrument

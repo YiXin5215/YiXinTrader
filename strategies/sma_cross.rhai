@@ -1,7 +1,7 @@
 // 双均线交叉（脚本策略模板）
 // 参数可在回测/优化时覆盖：params 会被外部参数合并进来。
 let params = #{
-    instrument: "rb",
+    instrument: "SHFE.rb",
     fast: 5,
     slow: 20,
     lots: 1

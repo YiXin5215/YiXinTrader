@@ -1,7 +1,7 @@
 // 唐奇安通道突破（脚本策略模板）
 // 收盘突破前 N 根最高价做多，跌破前 M 根最低价离场；空头对称。
 let params = #{
-    instrument: "rb",
+    instrument: "SHFE.rb",
     entry: 20,
     exit: 10,
     lots: 1

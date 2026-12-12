@@ -174,13 +174,13 @@ export function PositionHistory({ instruments }: { instruments: InstrumentSpec[]
               <table>
                 <thead>
                   <tr>
-                    <th>时间</th>
-                    <th>交易日</th>
-                    <th>持仓数</th>
-                    <th>总手数</th>
-                    <th>保证金</th>
-                    <th>动态权益</th>
-                    <th>操作</th>
+                    <th scope="col">时间</th>
+                    <th scope="col">交易日</th>
+                    <th scope="col">持仓数</th>
+                    <th scope="col">总手数</th>
+                    <th scope="col">保证金</th>
+                    <th scope="col">动态权益</th>
+                    <th scope="col">操作</th>
                   </tr>
                 </thead>
                 <tbody>

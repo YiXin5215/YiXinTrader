@@ -5,8 +5,8 @@ export type IconName =
   | "strategy"
   | "backtest"
   | "optimize"
-  | "spread"
   | "trading"
+  | "shield"
   | "settings"
   | "check"
   | "refresh"
@@ -85,16 +85,16 @@ const PATHS: Record<IconName, JSX.Element> = {
       <path d="M1.5 14h5M9.5 8h5M17.5 16h5" />
     </>
   ),
-  spread: (
-    <>
-      <path d="M3 8h18M3 16h18" />
-      <path d="M7 5v6M17 13v6" />
-    </>
-  ),
   trading: (
     <>
       <path d="M7 4v1.5M7 17.5V19M4.5 5.5h5v12h-5z" />
       <path d="M17 4v2.5M17 15.5V17M14.5 6.5h5v9h-5z" />
+    </>
+  ),
+  shield: (
+    <>
+      <path d="M12 3l7.5 2.6v6c0 4.5-3.1 7.8-7.5 9.4-4.4-1.6-7.5-4.9-7.5-9.4v-6z" />
+      <path d="M8.8 12l2.3 2.3 4.1-4.3" />
     </>
   ),
   settings: (

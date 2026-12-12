@@ -1,6 +1,12 @@
 import { money, pct, signed } from "../../format";
 import { Sparkline, Stat } from "../../ui";
-import type { CostBreakdown, DiffKind, EquitySample, ReconcileReport } from "../../types";
+import type {
+  CostBreakdown,
+  DiffKind,
+  EquitySample,
+  InstrumentSpec,
+  ReconcileReport,
+} from "../../types";
 import { toneOf } from "./shared";
 
 /** 实盘净值与成本归因：净值曲线 + 成本拆分 + 按品种贡献。 */
@@ -47,8 +53,8 @@ export function EquityCostPanel({
         <table>
           <thead>
             <tr>
-              <th>成本项</th>
-              <th>金额</th>
+              <th scope="col">成本项</th>
+              <th scope="col">金额</th>
             </tr>
           </thead>
           <tbody>
@@ -76,11 +82,11 @@ export function EquityCostPanel({
         <table>
           <thead>
             <tr>
-              <th>品种</th>
-              <th>成交笔数</th>
-              <th>已实现</th>
-              <th>手续费</th>
-              <th>净贡献</th>
+              <th scope="col">品种</th>
+              <th scope="col">成交笔数</th>
+              <th scope="col">已实现</th>
+              <th scope="col">手续费</th>
+              <th scope="col">净贡献</th>
             </tr>
           </thead>
           <tbody>
@@ -132,11 +138,15 @@ export function ReconcilePanel({
   report,
   onRun,
   busy,
+  instruments = [],
 }: {
   report: ReconcileReport | null;
   onRun: () => void;
   busy?: boolean;
+  /** 行情数据模块的合约规格：用于在代码后展示名称。 */
+  instruments?: InstrumentSpec[];
 }) {
+  const nameById = new Map(instruments.map((s) => [s.id, s.name]));
   const diffCount = report
     ? report.position_diffs.length + report.order_diffs.length + report.untracked_order_refs.length
     : 0;
@@ -145,7 +155,7 @@ export function ReconcilePanel({
     <div className="reconcile">
       <div className="reconcile-head">
         <div className="row gap small">
-          <span className={`tag ${report ? (report.ok ? "up" : "down") : ""}`}>
+          <span className={`tag ${report ? (report.ok ? "ok" : "bad") : ""}`}>
             {report ? (report.ok ? "账本一致" : `存在 ${diffCount} 项差异`) : "尚未对账"}
           </span>
           {report && !report.ready && <span className="tag warn">柜台未就绪，仅供参考</span>}
@@ -173,17 +183,22 @@ export function ReconcilePanel({
               <table>
                 <thead>
                   <tr>
-                    <th>合约</th>
-                    <th>方向</th>
-                    <th>本地</th>
-                    <th>柜台</th>
-                    <th>差异</th>
+                    <th scope="col">合约</th>
+                    <th scope="col">方向</th>
+                    <th scope="col">本地</th>
+                    <th scope="col">柜台</th>
+                    <th scope="col">差异</th>
                   </tr>
                 </thead>
                 <tbody>
                   {report.position_diffs.map((d) => (
                     <tr key={`${d.instrument}-${d.side}`}>
-                      <td className="mono">{d.instrument}</td>
+                      <td>
+                        <span className="mono">{d.instrument}</span>
+                        {nameById.get(d.instrument) && (
+                          <span className="muted small"> · {nameById.get(d.instrument)}</span>
+                        )}
+                      </td>
                       <td>{d.side === "long" ? "多" : "空"}</td>
                       <td>{d.local_qty}</td>
                       <td>{d.remote_qty}</td>
@@ -200,11 +215,11 @@ export function ReconcilePanel({
               <table>
                 <thead>
                   <tr>
-                    <th>单号</th>
-                    <th>柜台委托号</th>
-                    <th>本地状态</th>
-                    <th>柜台状态</th>
-                    <th>差异</th>
+                    <th scope="col">单号</th>
+                    <th scope="col">柜台委托号</th>
+                    <th scope="col">本地状态</th>
+                    <th scope="col">柜台状态</th>
+                    <th scope="col">差异</th>
                   </tr>
                 </thead>
                 <tbody>

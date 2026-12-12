@@ -3,7 +3,7 @@
 //! 国内商品期权均为「期货期权」且欧式行权，标的为对应期货合约，
 //! 因此定价统一用 Black-76（以标的期货价格代替现货 + 持有成本）。
 //!
-//! 合约代码沿用 CTP 原生写法：
+//! 期权合约的合约部分沿用 CTP 原生写法（交易所前缀由合约标识统一携带）：
 //! - 上期所/能源中心：`rb2612C2750`、`cu2612P68000`
 //! - 大商所：`m2612-C-3000`
 //! - 郑商所：`SR612C6000`（3 位年月）
@@ -363,17 +363,23 @@ mod tests {
         let id: InstrumentId = "rb2612C2750".parse().unwrap();
         assert_eq!(id.exchange(), "SHFE");
         let code = id.option_code().unwrap();
-        assert_eq!(code.underlying.to_string(), "rb2612");
+        assert_eq!(code.underlying.to_string(), "SHFE.rb2612");
         assert_eq!(code.option_type, OptionType::Call);
         assert_eq!(code.strike_price, 2750.0);
 
         let dce: InstrumentId = "m2612-C-3000".parse().unwrap();
         assert_eq!(dce.exchange(), "DCE");
-        assert_eq!(dce.option_code().unwrap().underlying.to_string(), "m2612");
+        assert_eq!(
+            dce.option_code().unwrap().underlying.to_string(),
+            "DCE.m2612"
+        );
 
         let czce: InstrumentId = "SR612C6000".parse().unwrap();
         assert_eq!(czce.exchange(), "CZCE");
-        assert_eq!(czce.option_code().unwrap().underlying.to_string(), "SR612");
+        assert_eq!(
+            czce.option_code().unwrap().underlying.to_string(),
+            "CZCE.SR612"
+        );
     }
 
     #[test]

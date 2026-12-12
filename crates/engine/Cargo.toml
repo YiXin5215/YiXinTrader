@@ -21,7 +21,6 @@ rayon = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
-yixin-arbitrage = { workspace = true }
 
 [lints]
 workspace = true

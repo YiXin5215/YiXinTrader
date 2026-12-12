@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { money, num } from "../../format";
 import { Empty } from "../../ui";
-import type { CancelScope, Order, Trade } from "../../types";
+import type { CancelScope, InstrumentSpec, Order, Trade } from "../../types";
 import { ACTIVE_STATUS, STATUS_TEXT, offsetText, toneOf } from "./shared";
 
 const TYPE_TEXT: Record<string, string> = {
@@ -22,6 +22,7 @@ export function OrdersTable({
   onBatchCancel,
   batchInstrument,
   toPrice,
+  specOf,
 }: {
   orders: Order[];
   canTrade: boolean;
@@ -33,6 +34,8 @@ export function OrdersTable({
   /** 「撤本合约」的目标合约；为空时该按钮禁用。 */
   batchInstrument?: string | null;
   toPrice: (instrument: string, ticks: number | null) => number | null;
+  /** 合约规格：用于在代码后展示行情数据模块返回的名称。 */
+  specOf?: (instrument: string) => InstrumentSpec | undefined;
 }) {
   const [editId, setEditId] = useState<number | null>(null);
   const [editPrice, setEditPrice] = useState("");
@@ -92,7 +95,7 @@ export function OrdersTable({
         <thead>
           <tr>
             {onBatchCancel && (
-              <th>
+              <th scope="col">
                 <input
                   type="checkbox"
                   aria-label="全选活动委托"
@@ -103,18 +106,18 @@ export function OrdersTable({
                 />
               </th>
             )}
-            <th>单号</th>
-            <th>时间</th>
-            <th>合约</th>
-            <th>方向</th>
-            <th>开平</th>
-            <th>类型</th>
-            <th>价格</th>
-            <th>数量</th>
-            <th>成交</th>
-            <th>状态</th>
-            <th>说明</th>
-            <th>操作</th>
+            <th scope="col">单号</th>
+            <th scope="col">时间</th>
+            <th scope="col">合约</th>
+            <th scope="col">方向</th>
+            <th scope="col">开平</th>
+            <th scope="col">类型</th>
+            <th scope="col">价格</th>
+            <th scope="col">数量</th>
+            <th scope="col">成交</th>
+            <th scope="col">状态</th>
+            <th scope="col">说明</th>
+            <th scope="col">操作</th>
           </tr>
         </thead>
         <tbody>
@@ -135,7 +138,12 @@ export function OrdersTable({
                 )}
                 <td>{o.id}</td>
                 <td className="mono muted">{o.created_at.slice(11)}</td>
-                <td className="mono">{o.request.instrument}</td>
+                <td>
+                  <span className="mono">{o.request.instrument}</span>
+                  {specOf?.(o.request.instrument) && (
+                    <span className="muted small"> · {specOf(o.request.instrument)!.name}</span>
+                  )}
+                </td>
                 <td className={o.request.direction === "buy" ? "up" : "down"}>
                   {o.request.direction === "buy" ? "买" : "卖"}
                 </td>
@@ -227,9 +235,12 @@ export function OrdersTable({
 export function FillsTable({
   fills,
   toPrice,
+  specOf,
 }: {
   fills: Trade[];
   toPrice: (instrument: string, ticks: number | null) => number | null;
+  /** 合约规格：用于在代码后展示行情数据模块返回的名称。 */
+  specOf?: (instrument: string) => InstrumentSpec | undefined;
 }) {
   if (fills.length === 0) return <Empty text="暂无成交" />;
   return (
@@ -237,21 +248,26 @@ export function FillsTable({
       <table>
         <thead>
           <tr>
-            <th>时间</th>
-            <th>合约</th>
-            <th>方向</th>
-            <th>开平</th>
-            <th>价格</th>
-            <th>手数</th>
-            <th>手续费</th>
-            <th>平仓盈亏</th>
+            <th scope="col">时间</th>
+            <th scope="col">合约</th>
+            <th scope="col">方向</th>
+            <th scope="col">开平</th>
+            <th scope="col">价格</th>
+            <th scope="col">手数</th>
+            <th scope="col">手续费</th>
+            <th scope="col">平仓盈亏</th>
           </tr>
         </thead>
         <tbody>
           {[...fills].reverse().map((t) => (
             <tr key={t.id}>
               <td className="mono">{t.ts}</td>
-              <td className="mono">{t.instrument}</td>
+              <td>
+                <span className="mono">{t.instrument}</span>
+                {specOf?.(t.instrument) && (
+                  <span className="muted small"> · {specOf(t.instrument)!.name}</span>
+                )}
+              </td>
               <td className={t.direction === "buy" ? "up" : "down"}>
                 {t.direction === "buy" ? "买" : "卖"}
               </td>

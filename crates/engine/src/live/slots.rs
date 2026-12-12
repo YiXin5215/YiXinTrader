@@ -9,6 +9,7 @@ impl LiveEngine {
     pub fn add_slot(&mut self, mut slot: StrategySlot) -> Result<u64> {
         self.next_slot_id += 1;
         slot.id = self.next_slot_id;
+        slot.ctx.set_bar_period(self.config.bar_period.as_str());
         slot.strategy.on_init(&mut slot.ctx)?;
         slot.inited = true;
         slot.params = slot.strategy.params().into_iter().collect();
@@ -67,6 +68,7 @@ impl LiveEngine {
             return Err(EngineError::Router(format!("策略实例 #{id} 不存在")));
         };
         let mut ctx = StrategyCtx::with_specs(specs);
+        ctx.set_bar_period(self.config.bar_period.as_str());
         strategy.on_init(&mut ctx)?;
         let _ = slot.strategy.on_stop(&mut slot.ctx);
         slot.strategy = strategy;
@@ -74,6 +76,7 @@ impl LiveEngine {
         slot.desc = desc.into();
         slot.enabled = true;
         slot.inited = true;
+        slot.last_error = None;
         slot.params = slot.strategy.params().into_iter().collect();
         slot.trade_count = 0;
         slot.realized = Money::ZERO;
@@ -100,6 +103,7 @@ impl LiveEngine {
                 last_active: s.last_active,
                 params: s.params.clone(),
                 variables: s.strategy.variables(),
+                last_error: s.last_error.clone(),
             })
             .collect();
         views.sort_by_key(|v| v.id);
@@ -107,7 +111,7 @@ impl LiveEngine {
     }
 
     /// 把当前活动委托同步给所有实例：策略必须能区分「被拒」和「还在路上」，
-    /// 否则套利断腿判定会把未成交当成拒单，补腿单与随后到达的成交叠加成反向敞口。
+    /// 否则会把未成交当成拒单，补单与随后到达的成交叠加成反向敞口。
     pub(super) fn sync_strategy_orders(&self) {
         let views: Vec<OrderView> = self
             .orders
@@ -119,6 +123,7 @@ impl LiveEngine {
                 instrument: o.request.instrument.clone(),
                 direction: o.request.direction,
                 offset: o.request.offset,
+                price: o.request.price,
                 qty: o.request.qty,
                 filled_qty: o.filled_qty,
                 status: o.status,

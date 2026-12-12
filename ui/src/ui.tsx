@@ -185,6 +185,88 @@ export function Stat({
   );
 }
 
+/**
+ * 可排序表头：th 保留 columnheader 语义并给出 aria-sort，
+ * 真正的点击/键盘目标由内部按钮承担，避免给 th 加 role 破坏表格语义。
+ */
+export function SortTh({
+  label,
+  active = false,
+  ascending = true,
+  onClick,
+}: {
+  label: ReactNode;
+  /** 当前是否按该列排序，决定 aria-sort 取值。 */
+  active?: boolean;
+  ascending?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <th scope="col" aria-sort={active ? (ascending ? "ascending" : "descending") : "none"}>
+      <button type="button" className="th-sort" onClick={onClick}>
+        <span>{label}</span>
+        <span className="th-sort-mark" aria-hidden="true">
+          {active ? (ascending ? "↑" : "↓") : ""}
+        </span>
+      </button>
+    </th>
+  );
+}
+
+/**
+ * 弹窗焦点管理：打开时把焦点移入弹窗，Tab / Shift+Tab 在弹窗内循环，
+ * 关闭后把焦点还给触发元素，键盘用户不会掉回页面顶部。
+ * Esc 交给调用方处理（行情源弹窗是强制选择，不应被 Esc 关掉）。
+ */
+export function useFocusTrap<T extends HTMLElement>(active = true) {
+  const ref = useRef<T>(null);
+
+  useEffect(() => {
+    if (!active) return;
+    const host = ref.current;
+    if (!host) return;
+    const previous = document.activeElement as HTMLElement | null;
+
+    const focusable = () =>
+      Array.from(
+        host.querySelectorAll<HTMLElement>(
+          'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+        ),
+      );
+
+    const first = host.querySelector<HTMLElement>("[data-autofocus]") ?? focusable()[0];
+    (first ?? host).focus();
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Tab") return;
+      const items = focusable();
+      if (items.length === 0) {
+        e.preventDefault();
+        return;
+      }
+      const firstEl = items[0];
+      const lastEl = items[items.length - 1];
+      const current = document.activeElement as HTMLElement | null;
+      const inside = current ? host.contains(current) : false;
+      if (!e.shiftKey && (!inside || current === lastEl)) {
+        e.preventDefault();
+        firstEl.focus();
+      } else if (e.shiftKey && (!inside || current === firstEl)) {
+        e.preventDefault();
+        lastEl.focus();
+      }
+    };
+
+    host.addEventListener("keydown", onKeyDown);
+    return () => {
+      host.removeEventListener("keydown", onKeyDown);
+      previous?.focus?.();
+    };
+  }, [active]);
+
+  return ref;
+}
+
 export function ErrorBanner({ message, onClose }: { message: string; onClose: () => void }) {
   return (
     <div className="banner error" role="alert">

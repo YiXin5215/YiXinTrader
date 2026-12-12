@@ -59,7 +59,7 @@ if defined CTP_MISSING (
 
 rem ---- 3. 编译前端 + release 可执行文件（--no-bundle 不打包安装包）----
 echo [3/5] 开始编译桌面端（首次或依赖变更时较慢）...
-call npm --prefix apps\strategy run build -- --no-bundle --features custom-protocol,ctp
+call npm run build -- --no-bundle --features custom-protocol,ctp
 if errorlevel 1 goto failed
 
 rem ---- 4. 编译命令行（根工作区独立 target，不影响桌面端）----
@@ -68,7 +68,7 @@ cargo build --release -p yixin-cli
 if errorlevel 1 goto failed
 
 rem ---- 5. 校验产物 ----
-set "OUT=apps\strategy\src-tauri\target\release"
+set "OUT=src-tauri\target\release"
 set "EXE=%OUT%\yixintrader-strategy.exe"
 set "CLI_EXE=target\release\yixin.exe"
 if not exist "%EXE%" (

@@ -15,6 +15,7 @@ import type {
   TickDayInfo,
 } from "../types";
 import { Card, Empty, ErrorBanner, Field } from "../ui";
+import { periodLabel } from "../watchlist";
 
 type SortKey = "dataset" | "bars" | "trading_days" | "first" | "last" | "missing_weekdays" | "bytes";
 
@@ -25,30 +26,6 @@ const PERIOD_ORDER = ["1d", "1m", "5m", "15m", "30m", "1h", "1w", "1M"];
 const periodRank = (period: string): number => {
   const i = PERIOD_ORDER.indexOf(period);
   return i === -1 ? PERIOD_ORDER.length : i;
-};
-
-/** 周期的中文名；未知周期原样返回。 */
-const periodLabel = (period: string): string => {
-  switch (period) {
-    case "1d":
-      return "日线";
-    case "1m":
-      return "1 分钟";
-    case "5m":
-      return "5 分钟";
-    case "15m":
-      return "15 分钟";
-    case "30m":
-      return "30 分钟";
-    case "1h":
-      return "1 小时";
-    case "1w":
-      return "周线";
-    case "1M":
-      return "月线";
-    default:
-      return period;
-  }
 };
 
 function formatBytes(bytes: number): string {
@@ -64,13 +41,15 @@ function formatBytes(bytes: number): string {
 }
 
 export default function DataPage({ instruments }: { instruments: InstrumentSpec[] }) {
-  const [instrument, setInstrument] = useState("rb");
+  // 合约名称统一取行情数据模块的规格，避免各页自造展示名。
+  const nameById = new Map(instruments.map((s) => [s.id, s.name]));
+  const [instrument, setInstrument] = useState("SHFE.rb");
   const [period, setPeriod] = useState("1d");
   const [bars, setBars] = useState(500);
   const [start, setStart] = useState("2024-01-02");
   const [seed, setSeed] = useState(42);
   const [csvPath, setCsvPath] = useState("");
-  const [onlSymbol, setOnlSymbol] = useState("rb");
+  const [onlSymbol, setOnlSymbol] = useState("SHFE.rb");
   const [onlSource, setOnlSource] = useState("sina_1d");
   const [onlStart, setOnlStart] = useState("");
   const [onlEnd, setOnlEnd] = useState("");
@@ -194,7 +173,7 @@ export default function DataPage({ instruments }: { instruments: InstrumentSpec[
   };
 
   const sortHead = (key: SortKey, label: string) => (
-    <th>
+    <th scope="col">
       <button className="link" onClick={() => toggleSort(key)}>
         {label}
         {sortKey === key ? (sortDir === 1 ? " ↑" : " ↓") : ""}
@@ -478,7 +457,7 @@ export default function DataPage({ instruments }: { instruments: InstrumentSpec[
           subtitle="新浪：日线全历史 + 分钟近几个交易日；东财：分钟近期补缺（网络受限时自动降级新浪）"
         >
           <div className="grid cols-2">
-            <Field label="合约" hint="主力连续 rb / 具体合约 rb2601">
+            <Field label="合约" hint="主力连续 SHFE.rb / 具体合约 SHFE.rb2601">
               <input
                 value={onlSymbol}
                 onChange={(e) => setOnlSymbol(e.target.value)}
@@ -545,9 +524,9 @@ export default function DataPage({ instruments }: { instruments: InstrumentSpec[
                 <table>
                   <thead>
                     <tr>
-                      <th>合约</th>
-                      <th>名称</th>
-                      <th>交易所</th>
+                      <th scope="col">合约</th>
+                      <th scope="col">名称</th>
+                      <th scope="col">交易所</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -586,18 +565,23 @@ export default function DataPage({ instruments }: { instruments: InstrumentSpec[
               <table>
                 <thead>
                   <tr>
-                    <th>交易日</th>
-                    <th>合约</th>
-                    <th>tick 数</th>
-                    <th>文件</th>
-                    <th>占用</th>
+                    <th scope="col">交易日</th>
+                    <th scope="col">合约</th>
+                    <th scope="col">tick 数</th>
+                    <th scope="col">文件</th>
+                    <th scope="col">占用</th>
                   </tr>
                 </thead>
                 <tbody>
                   {tickSummary.rows.slice(0, 50).map((row) => (
                     <tr key={`${row.day}/${row.instrument}`}>
                       <td>{row.day}</td>
-                      <td className="mono">{row.instrument}</td>
+                      <td>
+                        <span className="mono">{row.instrument}</span>
+                        {nameById.get(row.instrument) && (
+                          <span className="muted small"> · {nameById.get(row.instrument)}</span>
+                        )}
+                      </td>
                       <td>{row.ticks.toLocaleString("zh-CN")}</td>
                       <td>{row.files}</td>
                       <td>{formatBytes(row.bytes)}</td>
@@ -666,7 +650,7 @@ export default function DataPage({ instruments }: { instruments: InstrumentSpec[
                     {sortHead("last", "结束")}
                     {sortHead("missing_weekdays", "缺失工作日")}
                     {sortHead("bytes", "占用")}
-                    <th>操作</th>
+                    <th scope="col">操作</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -703,8 +687,11 @@ export default function DataPage({ instruments }: { instruments: InstrumentSpec[
                           group.rows.map((ds) => (
                             <Fragment key={ds.dataset}>
                               <tr>
-                                <td className="mono" title={ds.dataset}>
-                                  {ds.instrument}
+                                <td title={ds.dataset}>
+                                  <span className="mono">{ds.instrument}</span>
+                                  {nameById.get(ds.instrument) && (
+                                    <span className="muted small"> · {nameById.get(ds.instrument)}</span>
+                                  )}
                                 </td>
                                 <td>{ds.bars.toLocaleString("zh-CN")}</td>
                                 <td>{ds.trading_days}</td>
@@ -802,10 +789,10 @@ export default function DataPage({ instruments }: { instruments: InstrumentSpec[
                 <table>
                   <thead>
                     <tr>
-                      <th>级别</th>
-                      <th>代码</th>
-                      <th>数量</th>
-                      <th>说明</th>
+                      <th scope="col">级别</th>
+                      <th scope="col">代码</th>
+                      <th scope="col">数量</th>
+                      <th scope="col">说明</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -850,12 +837,12 @@ export default function DataPage({ instruments }: { instruments: InstrumentSpec[
               <table>
                 <thead>
                   <tr>
-                    <th>数据集</th>
-                    <th>根数</th>
-                    <th>交易日</th>
-                    <th>错误</th>
-                    <th>警告</th>
-                    <th>首条摘要</th>
+                    <th scope="col">数据集</th>
+                    <th scope="col">根数</th>
+                    <th scope="col">交易日</th>
+                    <th scope="col">错误</th>
+                    <th scope="col">警告</th>
+                    <th scope="col">首条摘要</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1030,8 +1017,8 @@ function DatasetPanel({
               <table>
                 <thead>
                   <tr>
-                    <th>缺失区间</th>
-                    <th>工作日</th>
+                    <th scope="col">缺失区间</th>
+                    <th scope="col">工作日</th>
                   </tr>
                 </thead>
                 <tbody>

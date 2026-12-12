@@ -1,9 +1,10 @@
 import { lazy } from "react";
 import type { ModuleDef } from "./types";
 
-// 基础页：交易台、账户风控、数据、品种、设置。
+// 基础页：交易台、账户、风控、数据、品种、设置。
 const DeskPage = lazy(() => import("../pages/DeskPage"));
-const TradingPage = lazy(() => import("../pages/TradingPage"));
+const AccountPage = lazy(() => import("../pages/AccountPage"));
+const RiskPage = lazy(() => import("../pages/RiskPage"));
 const DataPage = lazy(() => import("../pages/DataPage"));
 const ProductPage = lazy(() => import("../pages/ProductPage"));
 const SettingsPage = lazy(() => import("../pages/SettingsPage"));
@@ -24,18 +25,29 @@ export const deskModule: ModuleDef = {
   ),
 };
 
-export const tradingModule: ModuleDef = {
-  key: "trading",
-  label: "账户风控",
+export const accountModule: ModuleDef = {
+  key: "account",
+  label: "账户",
   icon: "trading",
   group: "交易",
-  preload: () => void import("../pages/TradingPage"),
+  preload: () => void import("../pages/AccountPage"),
   render: (ctx) => (
-    <TradingPage
+    <AccountPage
       source={ctx.source}
       onPickSource={ctx.onPickSource}
       instruments={ctx.instruments}
     />
+  ),
+};
+
+export const riskModule: ModuleDef = {
+  key: "risk",
+  label: "风控",
+  icon: "shield",
+  group: "交易",
+  preload: () => void import("../pages/RiskPage"),
+  render: (ctx) => (
+    <RiskPage source={ctx.source} instruments={ctx.instruments} />
   ),
 };
 
@@ -63,5 +75,5 @@ export const settingsModule: ModuleDef = {
   icon: "settings",
   group: "系统",
   preload: () => void import("../pages/SettingsPage"),
-  render: (ctx) => <SettingsPage product={ctx.product} />,
+  render: () => <SettingsPage />,
 };

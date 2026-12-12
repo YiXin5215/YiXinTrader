@@ -12,7 +12,6 @@ yixin-core = { workspace = true }
 chrono = { workspace = true }
 serde = { workspace = true }
 ts-rs = { workspace = true }
-thiserror = { workspace = true }
 tracing = { workspace = true }
 
 [lints]

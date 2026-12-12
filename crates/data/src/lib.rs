@@ -16,7 +16,7 @@ pub mod resample;
 pub mod specs;
 pub mod store;
 
-pub use bar_builder::BarBuilder;
+pub use bar_builder::{BarBuilder, BarSet};
 pub use catalog::DataCatalog;
 pub use continuous::{AdjustMode, ContinuousResult, ContractSeries, RollEvent, stitch_continuous};
 pub use error::{DataError, Result};

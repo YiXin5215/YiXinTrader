@@ -22,7 +22,7 @@ export function applyTheme(theme: ThemeMode) {
   root.dataset.theme = theme;
   root.style.colorScheme = theme;
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", theme === "dark" ? "#0b0f16" : "#eef2f7");
+  if (meta) meta.setAttribute("content", theme === "dark" ? "#080c13" : "#eef2f7");
 }
 
 /** 首屏渲染前调用，避免深浅色闪烁。 */

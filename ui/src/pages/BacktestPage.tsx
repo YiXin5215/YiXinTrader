@@ -19,9 +19,8 @@ export default function BacktestPage({
   instruments: InstrumentSpec[];
   strategies: StrategyInfo[];
 }) {
-  const [form, setForm] = useState<BacktestFormState>(() =>
-    defaultForm("rb", "1d", strategies),
-  );
+  // 合约与周期由「数据」页的数据集决定，表单只留空位，数据就绪后自动选中第一份。
+  const [form, setForm] = useState<BacktestFormState>(() => defaultForm("", "", strategies));
   const [result, setResult] = useState<BacktestResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -129,7 +128,6 @@ export default function BacktestPage({
             onChange={setForm}
             instruments={instruments}
             strategies={strategies}
-            compact
           />
         </Card>
 
@@ -139,7 +137,7 @@ export default function BacktestPage({
               <Empty text="设置参数后点击「开始回测」" />
             </Card>
           ) : (
-            <BacktestResultView result={result} />
+            <BacktestResultView result={result} instruments={instruments} />
           )}
         </div>
       </div>

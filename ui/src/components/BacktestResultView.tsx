@@ -1,10 +1,18 @@
 import { money, num, pct, signed, yuan } from "../format";
-import type { BacktestResult } from "../types";
+import type { BacktestResult, InstrumentSpec } from "../types";
 import { Card, Empty, Sparkline, Stat } from "../ui";
 
 /** 回测结果展示：绩效、权益曲线、月度收益、成交明细与风控拒单。 */
-export function BacktestResultView({ result }: { result: BacktestResult }) {
+export function BacktestResultView({
+  result,
+  instruments = [],
+}: {
+  result: BacktestResult;
+  /** 行情数据模块的合约规格：用于在代码后展示名称。 */
+  instruments?: InstrumentSpec[];
+}) {
   const m = result.metrics;
+  const nameById = new Map(instruments.map((s) => [s.id, s.name]));
 
   return (
     <>
@@ -98,10 +106,10 @@ export function BacktestResultView({ result }: { result: BacktestResult }) {
             <table>
               <thead>
                 <tr>
-                  <th>月份</th>
-                  <th>收益额</th>
-                  <th>收益率</th>
-                  <th>月末权益</th>
+                  <th scope="col">月份</th>
+                  <th scope="col">收益额</th>
+                  <th scope="col">收益率</th>
+                  <th scope="col">月末权益</th>
                 </tr>
               </thead>
               <tbody>
@@ -125,14 +133,14 @@ export function BacktestResultView({ result }: { result: BacktestResult }) {
             <table>
               <thead>
                 <tr>
-                  <th>品种</th>
-                  <th>已实现盈亏</th>
-                  <th>手续费</th>
-                  <th>净贡献</th>
-                  <th>贡献占比</th>
-                  <th>平仓笔数</th>
-                  <th>胜率</th>
-                  <th>盈利因子</th>
+                  <th scope="col">品种</th>
+                  <th scope="col">已实现盈亏</th>
+                  <th scope="col">手续费</th>
+                  <th scope="col">净贡献</th>
+                  <th scope="col">贡献占比</th>
+                  <th scope="col">平仓笔数</th>
+                  <th scope="col">胜率</th>
+                  <th scope="col">盈利因子</th>
                 </tr>
               </thead>
               <tbody>
@@ -162,21 +170,26 @@ export function BacktestResultView({ result }: { result: BacktestResult }) {
             <table>
               <thead>
                 <tr>
-                  <th>时间</th>
-                  <th>合约</th>
-                  <th>方向</th>
-                  <th>开平</th>
-                  <th>价格</th>
-                  <th>手数</th>
-                  <th>手续费</th>
-                  <th>平仓盈亏</th>
+                  <th scope="col">时间</th>
+                  <th scope="col">合约</th>
+                  <th scope="col">方向</th>
+                  <th scope="col">开平</th>
+                  <th scope="col">价格</th>
+                  <th scope="col">手数</th>
+                  <th scope="col">手续费</th>
+                  <th scope="col">平仓盈亏</th>
                 </tr>
               </thead>
               <tbody>
                 {result.trades.slice(-40).map((t) => (
                   <tr key={t.id}>
                     <td className="mono">{t.ts}</td>
-                    <td className="mono">{t.instrument}</td>
+                    <td>
+                      <span className="mono">{t.instrument}</span>
+                      {nameById.get(t.instrument) && (
+                        <span className="muted small"> · {nameById.get(t.instrument)}</span>
+                      )}
+                    </td>
                     <td className={t.direction === "buy" ? "up" : "down"}>
                       {t.direction === "buy" ? "买" : "卖"}
                     </td>
@@ -201,16 +214,21 @@ export function BacktestResultView({ result }: { result: BacktestResult }) {
             <table>
               <thead>
                 <tr>
-                  <th>时间</th>
-                  <th>合约</th>
-                  <th>原因</th>
+                  <th scope="col">时间</th>
+                  <th scope="col">合约</th>
+                  <th scope="col">原因</th>
                 </tr>
               </thead>
               <tbody>
                 {result.risk_rejects.map((r, i) => (
                   <tr key={i}>
                     <td className="mono">{r.ts}</td>
-                    <td className="mono">{r.instrument}</td>
+                    <td>
+                      <span className="mono">{r.instrument}</span>
+                      {nameById.get(r.instrument) && (
+                        <span className="muted small"> · {nameById.get(r.instrument)}</span>
+                      )}
+                    </td>
                     <td>{r.reason}</td>
                   </tr>
                 ))}

@@ -20,6 +20,136 @@ pub struct ContractRow {
     pub option: Option<OptionSpec>,
 }
 
+/// 品种代码 → 中文名。
+///
+/// `config/instruments.toml` 由 CTP 合约表导入，部分品种不带名称；这里按品种
+/// 兜底补全，保证行情页、自选列表和品种页显示中文名。
+const PRODUCT_NAMES: &[(&str, &str)] = &[
+    // 中金所
+    ("IF", "沪深300"),
+    ("IC", "中证500"),
+    ("IH", "上证50"),
+    ("IM", "中证1000"),
+    ("T", "十年国债"),
+    ("TF", "五年国债"),
+    ("TL", "三十年国债"),
+    ("TS", "二年国债"),
+    // 上期所
+    ("rb", "螺纹钢"),
+    ("hc", "热卷"),
+    ("cu", "沪铜"),
+    ("al", "沪铝"),
+    ("zn", "沪锌"),
+    ("pb", "铅"),
+    ("ni", "沪镍"),
+    ("sn", "锡"),
+    ("au", "沪金"),
+    ("ag", "沪银"),
+    ("ru", "天然橡胶"),
+    ("bu", "沥青"),
+    ("fu", "燃料油"),
+    ("sp", "纸浆"),
+    ("ss", "不锈钢"),
+    ("ao", "氧化铝"),
+    ("br", "丁二烯橡胶"),
+    ("ad", "铸造铝合金"),
+    ("op", "胶版印刷纸"),
+    ("wr", "线材"),
+    // 能源中心
+    ("sc", "原油"),
+    ("lu", "低硫燃料油"),
+    ("nr", "20号胶"),
+    ("bc", "国际铜"),
+    ("ec", "集运指数(欧线)"),
+    // 大商所
+    ("a", "豆一"),
+    ("b", "豆二"),
+    ("m", "豆粕"),
+    ("y", "豆油"),
+    ("p", "棕榈油"),
+    ("c", "玉米"),
+    ("cs", "淀粉"),
+    ("i", "铁矿石"),
+    ("j", "焦炭"),
+    ("jm", "焦煤"),
+    ("jd", "鸡蛋"),
+    ("l", "塑料"),
+    ("v", "PVC"),
+    ("pp", "聚丙烯"),
+    ("eg", "乙二醇"),
+    ("eb", "苯乙烯"),
+    ("pg", "液化石油气"),
+    ("lh", "生猪"),
+    ("rr", "粳米"),
+    ("lg", "原木"),
+    ("bz", "纯苯"),
+    ("bb", "胶合板"),
+    ("fb", "纤维板"),
+    // 郑商所
+    ("SR", "白糖"),
+    ("CF", "棉花"),
+    ("CY", "棉纱"),
+    ("TA", "PTA"),
+    ("MA", "甲醇"),
+    ("FG", "玻璃"),
+    ("SA", "纯碱"),
+    ("UR", "尿素"),
+    ("PF", "短纤"),
+    ("PX", "对二甲苯"),
+    ("SH", "烧碱"),
+    ("PR", "瓶片"),
+    ("PL", "丙烯"),
+    ("OI", "菜油"),
+    ("RM", "菜粕"),
+    ("RS", "菜籽"),
+    ("AP", "苹果"),
+    ("CJ", "红枣"),
+    ("PK", "花生"),
+    ("SO", "葵花籽油"),
+    ("SF", "硅铁"),
+    ("SM", "锰硅"),
+    ("ZC", "动力煤"),
+    ("JR", "粳稻"),
+    ("RI", "早籼稻"),
+    ("WH", "强麦"),
+    ("PM", "普麦"),
+    // 广期所
+    ("si", "工业硅"),
+    ("lc", "碳酸锂"),
+    ("ps", "多晶硅"),
+    ("li", "氢氧化锂"),
+    ("pd", "钯"),
+    ("pt", "铂"),
+];
+
+/// 按品种代码查中文名（品种代码在各交易所内大小写不一致）。
+fn product_chinese_name(product: &str) -> Option<&'static str> {
+    PRODUCT_NAMES
+        .iter()
+        .find(|(code, _)| code.eq_ignore_ascii_case(product))
+        .map(|(_, name)| *name)
+}
+
+/// 补全规范展示名：期货按品种补中文名，期权名里带裸合约代码的替换成品中文名。
+fn fill_display_name(spec: &mut InstrumentSpec) {
+    let Some(product_name) = product_chinese_name(&spec.id.product()) else {
+        return;
+    };
+    if let Some(opt) = spec.id.option_code() {
+        if spec.name.trim().is_empty() || spec.name.contains(&opt.underlying.to_string()) {
+            let label = match opt.option_type {
+                yixin_core::OptionType::Call => "看涨",
+                yixin_core::OptionType::Put => "看跌",
+            };
+            spec.name = format!("{product_name}{label}{}", fmt_strike(opt.strike_price));
+        }
+        return;
+    }
+    if spec.name.trim().is_empty() {
+        spec.name = product_name.to_string();
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct InstrumentSpecs {
     by_id: HashMap<InstrumentId, InstrumentSpec>,
@@ -65,7 +195,8 @@ impl InstrumentSpecs {
         Ok(specs)
     }
 
-    pub fn insert(&mut self, spec: InstrumentSpec) {
+    pub fn insert(&mut self, mut spec: InstrumentSpec) {
+        fill_display_name(&mut spec);
         // 期权不能写进品种表：否则期权规格会覆盖同品种的期货规格，
         // 且按品种回退查询会把期货规格误当成期权规格。
         if spec.option.is_some() || spec.id.is_option() {
@@ -104,8 +235,24 @@ impl InstrumentSpecs {
     }
 
     /// 品种级规格（不含具体合约），按代码排序。
+    ///
+    /// 品种表里还没配置的品种（多见于 CTP 合约表导入），用该品种的一份合约合成
+    /// 品种级条目，保证品种列表和行情页都能取到中文名。
     pub fn all(&self) -> Vec<InstrumentSpec> {
-        let mut v: Vec<InstrumentSpec> = self.product_specs.values().cloned().collect();
+        let mut entries = self.product_specs.clone();
+        for (product, spec) in &self.by_product {
+            if entries.contains_key(product) {
+                continue;
+            }
+            let mut product_spec = spec.clone();
+            product_spec.id = InstrumentId::new(spec.id.exchange(), product.clone());
+            product_spec.option = None;
+            if let Some(name) = product_chinese_name(product) {
+                product_spec.name = name.to_string();
+            }
+            entries.insert(product.clone(), product_spec);
+        }
+        let mut v: Vec<InstrumentSpec> = entries.into_values().collect();
         v.sort_by(|a, b| a.id.to_string().cmp(&b.id.to_string()));
         v
     }
@@ -733,9 +880,49 @@ mod tests {
     fn contract_falls_back_to_product_spec() {
         let s = InstrumentSpecs::new();
         let spec = s.get(&"rb2601".parse().unwrap()).unwrap();
-        assert_eq!(spec.id.to_string(), "rb");
+        assert_eq!(spec.id.to_string(), "SHFE.rb");
         assert_eq!(spec.tick_size, 1.0);
         assert_eq!(s.tick_size(&"SHFE.xx2601".parse().unwrap()), 1.0);
+    }
+
+    #[test]
+    fn missing_contract_name_falls_back_to_chinese_product_name() {
+        let mut specs = InstrumentSpecs::new();
+        let id: InstrumentId = "SHFE.fu2701".parse().unwrap();
+        let mut spec = specs.get(&"SHFE.rb".parse().unwrap()).unwrap().clone();
+        spec.id = id.clone();
+        spec.name = String::new();
+        specs.insert(spec);
+
+        assert_eq!(specs.get(&id).unwrap().name, "燃料油");
+        // 品种列表里也能按品种取到中文名（自选列表按品种回退展示）。
+        let product = "SHFE.fu".parse().unwrap();
+        assert_eq!(specs.get(&product).unwrap().name, "燃料油");
+        assert!(
+            specs
+                .all()
+                .iter()
+                .any(|s| s.id == product && s.name == "燃料油")
+        );
+    }
+
+    #[test]
+    fn legacy_option_name_uses_chinese_product_name() {
+        let mut specs = InstrumentSpecs::new();
+        let id: InstrumentId = "CZCE.SO705C10000".parse().unwrap();
+        let mut spec = specs.get(&"SHFE.rb".parse().unwrap()).unwrap().clone();
+        spec.id = id.clone();
+        spec.name = "CZCE.SO705看涨10000".to_string();
+        spec.option = Some(OptionSpec {
+            option_type: yixin_core::OptionType::Call,
+            strike_price: 10000.0,
+            underlying: "CZCE.SO705".parse().unwrap(),
+            expiry_date: None,
+            sell_margin_rate: None,
+        });
+        specs.insert(spec);
+
+        assert_eq!(specs.get(&id).unwrap().name, "葵花籽油看涨10000");
     }
 
     #[test]

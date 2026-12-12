@@ -1,4 +1,4 @@
-//! 回测与优化：参数运行与报告导出。价差预览在套利模块。
+//! 回测与优化：参数运行与报告导出。
 
 use std::sync::atomic::Ordering;
 
@@ -29,6 +29,31 @@ pub(crate) async fn run_backtest(
             let _ = app.emit("backtest-progress", &progress);
             !cancel.load(Ordering::SeqCst)
         });
+        run.map_err(err)
+    })
+    .await
+    .map_err(|e| format!("回测任务异常结束: {e}"))?
+}
+
+/// 用编辑器里的内容临时回测（一键回测）：源码不落盘，语法错误原样回传。
+#[cfg(feature = "strategy")]
+#[tauri::command]
+pub(crate) async fn run_backtest_source(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    req: BacktestRequest,
+    source: String,
+) -> Result<yixin_engine::BacktestResult, String> {
+    let service = state.backtest();
+    let cancel = state.backtest_cancel.clone();
+    cancel.store(false, Ordering::SeqCst);
+    drop(state);
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let run = service.run_source(&req, &source, Some(&mut |progress| {
+            let _ = app.emit("backtest-progress", &progress);
+            !cancel.load(Ordering::SeqCst)
+        }));
         run.map_err(err)
     })
     .await

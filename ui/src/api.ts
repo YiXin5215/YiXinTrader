@@ -1,4 +1,3 @@
-import { arbitrageApi } from "./api/arbitrage";
 import { baseApi } from "./api/base";
 import { strategyApi } from "./api/strategy";
 import { tradingApi } from "./api/trading";
@@ -12,7 +11,6 @@ import { tradingApi } from "./api/trading";
 export const api = {
   ...baseApi,
   ...strategyApi,
-  ...arbitrageApi,
   ...tradingApi,
 };
 

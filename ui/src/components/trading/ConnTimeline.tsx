@@ -19,9 +19,9 @@ export function ConnTimeline({ events }: { events?: ConnEvent[] | null }) {
         <table>
           <thead>
             <tr>
-              <th>时间</th>
-              <th>事件</th>
-              <th>说明</th>
+              <th scope="col">时间</th>
+              <th scope="col">事件</th>
+              <th scope="col">说明</th>
             </tr>
           </thead>
           <tbody>

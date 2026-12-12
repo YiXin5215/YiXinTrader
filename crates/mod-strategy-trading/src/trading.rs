@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 use chrono::NaiveDate;
 use crossbeam_channel::Receiver;
 use yixin_core::{
-    Bar, Event, InstrumentId, OrderId, OrderRequest, OrderRouter, OrderStatus, Position, Side,
-    Tick, Trade, TradingCalendar,
+    Bar, Event, InstrumentId, OrderId, OrderRequest, OrderRouter, OrderStatus,
+    Position, Side, Tick, Trade, TradingCalendar,
 };
 use yixin_data::InstrumentSpecs;
 use yixin_engine::{
@@ -330,13 +330,20 @@ impl TradingService {
                 )));
             }
         }
+        let subscribed: Vec<InstrumentId> = spec
+            .instruments
+            .iter()
+            .filter_map(|inst| inst.parse::<InstrumentId>().ok())
+            .collect();
         let slot = StrategySlot::new(
             spec.name.clone(),
             self.registry.describe(&spec.strategy),
             spec.enabled,
             strategy,
             specs,
-        );
+        )
+        // 实例只接收自身合约的行情：多标的会话里否则会读到别家标的价格。
+        .with_instruments(subscribed);
         let id = self.lock().add_slot(slot)?;
         self.instance_specs
             .lock()
@@ -925,6 +932,7 @@ pub fn fetch_ctp_instruments(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use yixin_core::ParamValue;
     use yixin_core::{
         Direction, InstrumentId, Money, Offset, Order, OrderRequest, OrderStatus, Price,
     };
@@ -971,6 +979,7 @@ mod tests {
             position_stops: Vec::new(),
             algos: Vec::new(),
             portfolio_greeks: Vec::new(),
+            bar_period: "1m".into(),
             costs: yixin_engine::CostBreakdown {
                 commission: Money::ZERO,
                 slippage: Money::ZERO,
@@ -1177,14 +1186,14 @@ mod tests {
 
         // 参数编辑：热加载后参数快照刷新，镜像配置同步为新参数且回到启用。
         let mut spec = service.instance_spec(view.id).unwrap();
-        spec.params.insert("entry".into(), 30.0);
+        spec.params.insert("entry".into(), ParamValue::Number(30.0));
         let reloaded = service
             .reload_instance(view.id, Box::new(Idle), "breakout")
             .unwrap();
         assert!(reloaded.enabled, "热加载会把实例重新启用");
         service.update_instance_spec(view.id, spec).unwrap();
         let saved = service.instance_spec(view.id).unwrap();
-        assert_eq!(saved.params.get("entry"), Some(&30.0));
+        assert_eq!(saved.params.get("entry"), Some(&ParamValue::Number(30.0)));
         assert!(saved.enabled, "镜像配置跟着热加载同步为启用");
 
         // 移除：引擎与镜像同步清空。

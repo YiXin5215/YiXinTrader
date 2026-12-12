@@ -206,8 +206,8 @@ mod tests {
         // 11-12 是挑战第 1 天，仍用 A；11-13 确认后切 B
         assert_eq!(r.rolls.len(), 1);
         assert_eq!(r.rolls[0].trading_day, day(13));
-        assert_eq!(r.rolls[0].from, "rb2601");
-        assert_eq!(r.rolls[0].to, "rb2605");
+        assert_eq!(r.rolls[0].from, "SHFE.rb2601");
+        assert_eq!(r.rolls[0].to, "SHFE.rb2605");
         assert_eq!(r.bars.last().unwrap().close, Price(3135));
     }
 

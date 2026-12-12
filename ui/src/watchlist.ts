@@ -49,13 +49,26 @@ export function saveSelection(value: MarketSelection | null) {
   }
 }
 
-/** 是否为期权合约代码：上期所/郑商所 `rb2612C2750`，大商所 `m2612-C-3000`。 */
-export const isOptionCode = (id: string): boolean =>
-  /^[A-Za-z]+\d{3,4}[CP]\d/i.test(id) || /^[A-Za-z]+\d{3,4}-[CP]-\d/i.test(id);
+/** 拆分「交易所.合约」，兼容不带前缀的旧代码。 */
+export function splitInstrument(id: string): { exchange: string; code: string } {
+  const dot = id.indexOf(".");
+  return dot >= 0 ? { exchange: id.slice(0, dot), code: id.slice(dot + 1) } : { exchange: "", code: id };
+}
 
-/** 合约代码去掉月份即品种（rb2601 → rb、rb2612C2750 → rb）。 */
-export const productOf = (id: string): string =>
-  isOptionCode(id) ? (id.match(/^[A-Za-z]+/)?.[0] ?? id) : id.replace(/\d+$/, "");
+/** 是否为期权合约代码：上期所/郑商所 `rb2612C2750`，大商所 `m2612-C-3000`。 */
+export const isOptionCode = (id: string): boolean => {
+  const { code } = splitInstrument(id);
+  return /^[A-Za-z]+\d{3,4}[CP]\d/i.test(code) || /^[A-Za-z]+\d{3,4}-[CP]-\d/i.test(code);
+};
+
+/** 合约所属品种标识：SHFE.rb2601 → SHFE.rb、SHFE.rb2612C2750 → SHFE.rb。 */
+export const productOf = (id: string): string => {
+  const { exchange, code } = splitInstrument(id);
+  const product = isOptionCode(code)
+    ? (code.match(/^[A-Za-z]+/)?.[0] ?? code)
+    : code.replace(/\d+$/, "");
+  return exchange ? `${exchange}.${product}` : product;
+};
 
 /** 行情周期展示文案。 */
 export const PERIOD_LABEL: Record<string, string> = {

@@ -48,6 +48,10 @@ pub struct AppConfig {
     /// 组合预算组：组内实例共享保证金/名义敞口预算，超限停止开仓。
     #[serde(default)]
     pub groups: Vec<yixin_risk::GroupBudget>,
+    /// 实盘 K 线合成口径：`per_instrument`（默认，按合约与周期隔离）
+    /// 或 `legacy`（多合约共用一个合成器，仅供线上回滚到旧行为）。
+    #[serde(default = "default_bar_synthesis")]
+    pub bar_synthesis: String,
     pub accounts: Vec<AccountConfig>,
 }
 
@@ -57,7 +61,7 @@ impl Default for AppConfig {
             initial_balance: 1_000_000.0,
             slippage_ticks: 1,
             market_protect_ticks: 0,
-            default_instrument: "rb".into(),
+            default_instrument: "SHFE.rb".into(),
             default_period: "1d".into(),
             data_dir: None,
             record_ticks: true,
@@ -68,9 +72,14 @@ impl Default for AppConfig {
             monitor: MonitorLimits::default(),
             notify: NotifyConfig::default(),
             groups: Vec::new(),
+            bar_synthesis: default_bar_synthesis(),
             accounts: Vec::new(),
         }
     }
+}
+
+fn default_bar_synthesis() -> String {
+    "per_instrument".to_string()
 }
 
 impl AppConfig {
@@ -125,6 +134,11 @@ impl AppConfig {
         }
     }
 
+    /// 实盘 K 线是否按「合约 + 周期」隔离合成；`legacy` 为旧单实例路径。
+    pub fn bar_synthesis_per_instrument(&self) -> bool {
+        !self.bar_synthesis.trim().eq_ignore_ascii_case("legacy")
+    }
+
     /// 数据根目录，交给 [`yixin_data::BarStore`]（它会再拼 `bars/`）。
     pub fn data_root(&self, paths: &AppPaths) -> std::path::PathBuf {
         match &self.data_dir {
@@ -152,6 +166,7 @@ pub fn live_config(
     counters: &Arc<RuntimeCounters>,
     initial_balance: Option<f64>,
     slippage_ticks: Option<i64>,
+    bar_period: yixin_core::Timeframe,
 ) -> LiveConfig {
     let products = yixin_data::ProductInfos::load_or_default(paths.config_file("products.toml"))
         .unwrap_or_default();
@@ -172,6 +187,7 @@ pub fn live_config(
         market_protect_ticks: config.market_protect_ticks,
         sectors,
         counters: Some(counters.clone()),
+        bar_period,
         ..LiveConfig::default()
     }
 }

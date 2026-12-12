@@ -5,6 +5,8 @@ import { periodLabel, priceDigits } from "../watchlist";
 
 export interface WatchRow {
   instrument: string;
+  /** 行情数据模块返回的合约名称。 */
+  name: string;
   quote: MarketQuote | null;
 }
 
@@ -44,6 +46,7 @@ const WatchRowView = memo(function WatchRowView({
       <span className="watch-code">
         <span className="mono">{row.instrument}</span>
         <span className="watch-sub">
+          {row.name ? `${row.name} · ` : ""}
           {q ? periodLabel(q.period) : "无行情"}
           {streaming ? " · 实时" : ""}
         </span>

@@ -25,7 +25,7 @@ trailing_ticks?: number,
  */
 valid_until?: string, qty: number, order_type: OrderType, 
 /**
- * 归属套利组合 ID（前端标签，仅本地组账本归集用）；普通单为空。
+ * 归属组合 ID（前端标签，仅本地组账本归集用）；普通单为空。
  */
 combo: string | null, 
 /**

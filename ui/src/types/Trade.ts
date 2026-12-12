@@ -22,6 +22,6 @@ commission: Money,
  */
 realized_pnl: Money, 
 /**
- * 归属套利组合 ID：从所属订单继承，会话内组账本归集的唯一依据。
+ * 归属组合 ID：从所属订单继承，会话内组账本归集的唯一依据。
  */
 combo: string | null, };

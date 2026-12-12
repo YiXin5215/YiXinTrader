@@ -59,10 +59,14 @@ pub(crate) fn names() -> &'static [&'static str] {
 #[cfg(feature = "strategy")]
 pub(crate) const CTA_NAMES: &[&str] = &[
     "list_strategies",
+    "strategy_param_defaults",
+    "strategy_param_schema",
     "read_strategy",
     "save_strategy",
+    "run_backtest_source",
     "run_optimize",
     "strategy_instance_add",
+    "strategy_instance_add_source",
     "strategy_instance_remove",
     "strategy_instance_set_enabled",
     "strategy_instance_reload",
@@ -70,16 +74,20 @@ pub(crate) const CTA_NAMES: &[&str] = &[
     "saved_instance_specs",
 ];
 
-/// 策略端专用命令处理器；套利端不编译这些命令。
+/// 策略交易专用命令处理器。
 #[cfg(feature = "strategy")]
 pub(crate) fn cta_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static
 {
     tauri::generate_handler![
         list_strategies,
+        strategy_param_defaults,
+        strategy_param_schema,
         read_strategy,
         save_strategy,
+        run_backtest_source,
         run_optimize,
         strategy_instance_add,
+        strategy_instance_add_source,
         strategy_instance_remove,
         strategy_instance_set_enabled,
         strategy_instance_reload,

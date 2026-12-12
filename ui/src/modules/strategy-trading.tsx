@@ -13,7 +13,7 @@ export const strategyModule: ModuleDef = {
   group: "研究",
   module: "strategy-trading",
   preload: () => void import("../pages/StrategyPage"),
-  render: () => <StrategyPage />,
+  render: (ctx) => <StrategyPage instruments={ctx.instruments} />,
 };
 
 export const backtestModule: ModuleDef = {
