@@ -5340,6 +5340,7 @@ dependencies = [
  "cc",
  "chrono",
  "crossbeam-channel",
+ "fs4",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -5397,6 +5398,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "crossbeam-channel",
+ "fs4",
  "serde",
  "tauri",
  "tauri-build",

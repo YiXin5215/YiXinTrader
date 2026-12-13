@@ -165,7 +165,10 @@ impl DataService {
                 ..SuspectManifest::default()
             };
             if let Ok(bytes) = serde_json::to_vec_pretty(&empty) {
-                let _ = std::fs::write(self.suspect_manifest_path(), bytes);
+                // 清空失败不能静默：否则下次启动还会提示同一批已处理的数据可疑。
+                if let Err(e) = std::fs::write(self.suspect_manifest_path(), bytes) {
+                    tracing::warn!(error = %e, "清空可疑数据清单失败");
+                }
             }
         }
         Ok(report)
