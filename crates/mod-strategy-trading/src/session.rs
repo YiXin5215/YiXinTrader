@@ -75,9 +75,9 @@ pub fn spawn_replay(
                 std::thread::sleep(Duration::from_millis(interval_ms));
             }
         }
-        if let Ok(mut guard) = slot.lock() {
-            *guard = None;
-        }
+        // 锁中毒也要清槽位：否则停止后再启动会一直返回「会话忙」，只能重启应用。
+        let mut guard = slot.lock().unwrap_or_else(|e| e.into_inner());
+        *guard = None;
         (events.on_stopped)();
     });
 }
