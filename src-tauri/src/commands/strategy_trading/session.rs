@@ -110,6 +110,19 @@ fn session_busy_error(service: &TradingService) -> String {
     )
 }
 
+/// 启动前门禁：启动配置解析失败时拒绝新建会话。
+///
+/// 解析失败会回落默认配置与空规格表，按默认保证金/手续费算账等同于静默错账；
+/// 这里直接拒绝，让用户先修正配置文件（改完重启应用生效）。
+fn ensure_config_loaded(state: &AppState) -> Result<(), String> {
+    match state.config_error() {
+        Some(e) => Err(format!(
+            "启动配置解析失败，已拒绝启动交易会话（避免按默认参数计算保证金/手续费）：{e}；请修正 config 目录下的文件后重启应用"
+        )),
+        None => Ok(()),
+    }
+}
+
 /// 启动前门禁：已有会话立即拒绝。
 ///
 /// 必须放在回测预检、策略编译、网关建连之前——否则每次被拒都会白起一个
@@ -142,6 +155,7 @@ pub(crate) fn start_paper(
     req: SessionRequest,
     interval_ms: Option<u64>,
 ) -> Result<LiveSnapshot, String> {
+    ensure_config_loaded(&state)?;
     ensure_no_session(&state)?;
     // 回放周期即引擎的驱动周期：非法取值在起会话前就拒绝，不静默回落 1m。
     let bar_period: yixin_core::Timeframe = req
@@ -258,6 +272,7 @@ pub(crate) fn start_ctp_trading(
                 .to_string(),
         );
     }
+    ensure_config_loaded(&state)?;
     ensure_no_session(&state)?;
     let id: yixin_core::InstrumentId = req
         .instrument
