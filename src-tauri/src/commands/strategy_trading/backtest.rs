@@ -22,7 +22,6 @@ pub(crate) async fn run_backtest(
     let service = state.backtest();
     let cancel = state.backtest_cancel.clone();
     cancel.store(false, Ordering::SeqCst);
-    drop(state);
 
     tauri::async_runtime::spawn_blocking(move || {
         let run = service.run_with_progress(&req, &mut |progress| {
@@ -47,7 +46,6 @@ pub(crate) async fn run_backtest_source(
     let service = state.backtest();
     let cancel = state.backtest_cancel.clone();
     cancel.store(false, Ordering::SeqCst);
-    drop(state);
 
     tauri::async_runtime::spawn_blocking(move || {
         let run = service.run_source(&req, &source, Some(&mut |progress| {
@@ -74,7 +72,6 @@ pub(crate) async fn run_optimize(
     req: OptimizeRequest,
 ) -> Result<yixin_app::OptimizeResponse, String> {
     let service = OptimizationService::new(state.backtest());
-    drop(state);
 
     tauri::async_runtime::spawn_blocking(move || service.run(&req).map_err(err))
         .await
@@ -89,7 +86,6 @@ pub(crate) async fn export_report(
     path: Option<String>,
 ) -> Result<String, String> {
     let service = state.backtest();
-    drop(state);
     let out = path
         .filter(|p| !p.trim().is_empty())
         .map(std::path::PathBuf::from);

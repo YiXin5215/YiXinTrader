@@ -257,7 +257,7 @@ pub(crate) fn modify_order(
     instrument: String,
     price: f64,
 ) -> Result<Option<u64>, String> {
-    if !(price > 0.0) {
+    if !price.is_finite() || price <= 0.0 {
         return Err("改价必须填写正数价格".into());
     }
     let id: yixin_core::InstrumentId = instrument
@@ -339,7 +339,7 @@ fn aligned_price(tick: f64, yuan: f64, label: &str, instrument: &str) -> Result<
 /// 价格是否偏离最小变动价位（非整数倍）。`tick <= 0` 视为未知，不判定；
 /// 容差按相对值取，避开 0.5/0.2 这类十进制 tick 的浮点噪声。
 fn tick_misaligned(yuan: f64, tick: f64) -> bool {
-    if !(tick > 0.0) || !(yuan > 0.0) {
+    if !tick.is_finite() || !yuan.is_finite() || tick <= 0.0 || yuan <= 0.0 {
         return false;
     }
     let steps = yuan / tick;

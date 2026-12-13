@@ -340,7 +340,7 @@ pub(crate) fn system_health(state: State<'_, AppState>) -> SystemHealth {
         .and_then(|guard| *guard)
         .map(|ts| (chrono::Local::now().naive_local() - ts).num_seconds());
     checks.push(match age {
-        Some(secs) if secs >= 0 && secs <= 60 => HealthCheck {
+        Some(secs) if (0..=60).contains(&secs) => HealthCheck {
             name: "行情新鲜度".into(),
             level: HealthLevel::Ok,
             detail: format!("最新 tick 距今 {secs} 秒"),

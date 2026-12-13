@@ -156,7 +156,7 @@ fn start_md_gateway(
     let acc = config
         .accounts
         .iter()
-        .find(|a| a.enabled && account.as_deref().map_or(true, |n| a.name == n))
+        .find(|a| a.enabled && account.as_deref().is_none_or(|n| a.name == n))
         .ok_or_else(|| {
             "config/app.toml 没有启用的 CTP 账户：取消注释 [[accounts]] 并填写账号".to_string()
         })?;
