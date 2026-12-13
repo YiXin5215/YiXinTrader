@@ -2239,6 +2239,7 @@ dependencies = [
  "cc",
  "chrono",
  "crossbeam-channel",
+ "fs4",
  "serde",
  "serde_json",
  "thiserror",

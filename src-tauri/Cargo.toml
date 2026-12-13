@@ -28,6 +28,8 @@ crossbeam-channel = "0.5"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 tracing-appender = "0.2"
+# 单实例互斥：同一份数据目录只能由一个桌面端进程独占。
+fs4 = "0.12"
 
 yixin-core = { path = "../crates/core" }
 yixin-data = { path = "../crates/data" }

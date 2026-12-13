@@ -22,6 +22,8 @@ ts-rs = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 crossbeam-channel = { workspace = true }
+# 跨进程文件锁：OrderRef 计数文件在桌面端与 CLI 之间共享，必须互斥读写。
+fs4 = { workspace = true }
 
 [build-dependencies]
 cc = { workspace = true }

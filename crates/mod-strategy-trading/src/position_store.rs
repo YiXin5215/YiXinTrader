@@ -67,9 +67,9 @@ impl PositionStore {
         let day = snap.trading_day.unwrap_or_else(|| snap.ts.date());
         let text = serde_json::to_string_pretty(snap)?;
         let daily = daily_dir.join(format!("{}.json", day.format("%Y%m%d")));
-        std::fs::write(&daily, &text)?;
+        write_atomic(&daily, &text)?;
         let latest = dir.join("latest.json");
-        std::fs::write(&latest, text)?;
+        write_atomic(&latest, &text)?;
         Ok(latest)
     }
 
@@ -108,6 +108,16 @@ impl PositionStore {
         out.truncate(limit.max(1));
         Ok(out)
     }
+}
+
+/// 原子写：先写同目录临时文件再 rename，进程被杀也不会留下半截 JSON。
+fn write_atomic(path: &Path, text: &str) -> AppResult<()> {
+    let mut tmp = path.as_os_str().to_os_string();
+    tmp.push(".tmp");
+    let tmp = PathBuf::from(tmp);
+    std::fs::write(&tmp, text)?;
+    std::fs::rename(&tmp, path)?;
+    Ok(())
 }
 
 #[cfg(test)]

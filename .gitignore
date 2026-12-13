@@ -16,6 +16,8 @@ ui/.vite
 /output
 /runs
 /flow
+# 桌面端单实例锁（进程存活期间持有，退出即失效）
+/.yixin.lock
 
 # 策略版本快照（按保存次数生成，非源码）
 /versions/

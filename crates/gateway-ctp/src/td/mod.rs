@@ -10,12 +10,15 @@
 //! 路由重建在 [`orders`]；串行查询泵与资金/持仓/合约应答在 [`query`]。
 //! 本文件保留网关外壳（启动/停止/快照/OrderRouter）与共享状态类型。
 
+use std::fs::File;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use chrono::NaiveDate;
 use crossbeam_channel::{Receiver, Sender, bounded};
+use fs4::fs_std::FileExt;
 use serde::{Deserialize, Serialize};
 use yixin_core::{
     Account, Direction, Event, InstrumentId, Money, Offset, OptionSpec, Order, OrderId,
@@ -946,13 +949,44 @@ struct OrderRefState {
 
 /// 分配下一个 `OrderRef`（12 位定宽数字），并把计数落盘。
 ///
-/// 交易日切换时自动从 1 重新开始；文件损坏按「今天第 1 单」兜底。
+/// 交易日切换时自动从 1 重新开始。
+///
+/// 并发与一致性（桌面端与 CLI/脚本可能同时下单）：
+/// - 对 `<文件>.lock` 加跨进程排他锁，读-改-写全程持锁；
+/// - 落盘走「临时文件 + `sync_all` + rename」，进程被杀也不会留下半截 JSON；
+/// - 文件损坏时**不归零**：归零会与柜台当日已用过的序号撞号，因此复制一份
+///   备份、**保留原文件**并返回 [`GatewayError::Config`]；只要原件还在，后续
+///   每次分配都会继续报错，直到人工按柜台已用序号重建该文件。
 fn allocate_order_ref(path: &Path, trading_day: &str) -> GatewayResult<String> {
+    if let Some(dir) = path.parent() {
+        if !dir.as_os_str().is_empty() {
+            std::fs::create_dir_all(dir)?;
+        }
+    }
+    // 锁文件与数据文件分开：数据文件每次都被 rename 替换，锁必须挂在稳定路径上。
+    let lock = File::options()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(sibling(path, ".lock"))?;
+    lock.lock_exclusive()?;
+
     let mut state = match std::fs::read(path) {
-        Ok(bytes) => serde_json::from_slice::<OrderRefState>(&bytes).unwrap_or(OrderRefState {
-            trading_day: trading_day.to_string(),
-            next: 1,
-        }),
+        Ok(bytes) => match serde_json::from_slice::<OrderRefState>(&bytes) {
+            Ok(state) => state,
+            Err(e) => {
+                let stamp = chrono::Local::now().format("%Y%m%d%H%M%S");
+                let backup = sibling(path, &format!(".corrupt.{stamp}"));
+                // 只复制不移走：原件保留才能让下一次分配继续报错，
+                // 否则订单重试会读到「文件不存在」而静默地从 1 重新开始。
+                std::fs::copy(path, &backup)?;
+                return Err(GatewayError::Config(format!(
+                    "OrderRef 文件内容损坏（{e}）：已备份为 {}，原文件保留；请按柜台当日已用序号重建该文件后再下单，直接归零会撞号",
+                    backup.display()
+                )));
+            }
+        },
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => OrderRefState {
             trading_day: trading_day.to_string(),
             next: 1,
@@ -968,13 +1002,24 @@ fn allocate_order_ref(path: &Path, trading_day: &str) -> GatewayResult<String> {
         .next
         .checked_add(1)
         .ok_or(GatewayError::OrderRefExhausted)?;
-    if let Some(dir) = path.parent() {
-        if !dir.as_os_str().is_empty() {
-            std::fs::create_dir_all(dir)?;
-        }
+
+    // 原子写：先写同目录临时文件并 fsync，再 rename 覆盖；任何时刻磁盘上都是完整 JSON。
+    let tmp = sibling(path, ".tmp");
+    {
+        let mut file = File::create(&tmp)?;
+        file.write_all(&serde_json::to_vec_pretty(&state)?)?;
+        file.sync_all()?;
     }
-    std::fs::write(path, serde_json::to_vec_pretty(&state)?)?;
+    std::fs::rename(&tmp, path)?;
+    drop(lock);
     Ok(format!("{current:012}"))
+}
+
+/// 同级路径追加后缀：`order_ref.json` + `.lock` → `order_ref.json.lock`。
+fn sibling(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = path.as_os_str().to_os_string();
+    name.push(suffix);
+    PathBuf::from(name)
 }
 
 #[cfg(test)]
@@ -1024,6 +1069,61 @@ mod tests {
         // 换交易日重置
         let c = allocate_order_ref(&path, "20261116").unwrap();
         assert_eq!(c, "000000000001");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn corrupt_order_ref_file_is_backed_up_not_reset() {
+        let dir = std::env::temp_dir().join(format!("yixin-td-corrupt-{}", now_ms()));
+        let path = dir.join("order_ref.json");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(&path, b"{ not json").unwrap();
+
+        let err = allocate_order_ref(&path, "20261113").unwrap_err();
+        assert!(
+            matches!(err, GatewayError::Config(_)),
+            "损坏必须报错，不能从 1 重来：{err}"
+        );
+        assert!(path.exists(), "损坏文件必须保留，否则下次分配会静默归零");
+        // 订单重试也不能绕过：只要原件还在，每次分配都要继续报错。
+        let retry = allocate_order_ref(&path, "20261113").unwrap_err();
+        assert!(
+            matches!(retry, GatewayError::Config(_)),
+            "重试仍应报错：{retry}"
+        );
+        let backups = std::fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|e| e.file_name().to_string_lossy().contains(".corrupt."))
+            .count();
+        // 每次报错都会留一份备份；同一秒内重名会被覆盖，跨秒则各自一份。
+        assert!(backups >= 1, "应留下损坏备份，实际 {backups} 份");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn concurrent_allocation_never_reuses_order_ref() {
+        let dir = std::env::temp_dir().join(format!("yixin-td-concurrent-{}", now_ms()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = Arc::new(dir.join("order_ref.json"));
+        let handles: Vec<_> = (0..4)
+            .map(|_| {
+                let path = path.clone();
+                std::thread::spawn(move || {
+                    (0..10)
+                        .map(|_| allocate_order_ref(&path, "20261113").unwrap())
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        let mut refs: Vec<String> = handles
+            .into_iter()
+            .flat_map(|h| h.join().unwrap())
+            .collect();
+        assert_eq!(refs.len(), 40);
+        refs.sort();
+        refs.dedup();
+        assert_eq!(refs.len(), 40, "并发分配出现重复 OrderRef");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
