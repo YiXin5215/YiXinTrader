@@ -52,7 +52,8 @@ impl ReplayService {
         let mut bars = self.backtest.load_session_bars(req)?;
         // 加载路径已排序，这里再兜底一次，确保回放顺序确定。
         bars.sort_by(|a, b| {
-            (a.dt, a.instrument.to_string()).cmp(&(b.dt, b.instrument.to_string()))
+            a.dt.cmp(&b.dt)
+                .then_with(|| a.instrument.cmp(&b.instrument))
         });
         let interval_ms = interval_ms.unwrap_or(60).clamp(1, MAX_INTERVAL_MS);
         Ok(ReplayPlan { bars, interval_ms })
@@ -86,9 +87,10 @@ impl ReplayService {
             }
         }
         ticks.sort_by(|a, b| {
-            (a.dt, a.instrument.to_string()).cmp(&(b.dt, b.instrument.to_string()))
+            a.dt.cmp(&b.dt)
+                .then_with(|| a.instrument.cmp(&b.instrument))
         });
-        ticks.dedup_by_key(|t| (t.dt, t.instrument.clone()));
+        ticks.dedup_by(|a, b| a.dt == b.dt && a.instrument == b.instrument);
         let interval_ms = interval_ms.unwrap_or(100).clamp(1, MAX_INTERVAL_MS);
         Ok(TickReplayPlan { ticks, interval_ms })
     }

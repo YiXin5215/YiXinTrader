@@ -73,8 +73,11 @@ impl DataService {
                 out.extend(recorder.read_day(day, &id)?);
             }
         }
-        out.sort_by(|a, b| (a.dt, a.instrument.to_string()).cmp(&(b.dt, b.instrument.to_string())));
-        out.dedup_by_key(|t| (t.dt, t.instrument.clone()));
+        out.sort_by(|a, b| {
+            a.dt.cmp(&b.dt)
+                .then_with(|| a.instrument.cmp(&b.instrument))
+        });
+        out.dedup_by(|a, b| a.dt == b.dt && a.instrument == b.instrument);
         if let Some(n) = limit.filter(|n| *n > 0) {
             let start = out.len().saturating_sub(n);
             out = out.split_off(start);
