@@ -192,6 +192,10 @@ pub(crate) fn err(e: impl std::fmt::Display) -> String {
 /// 把已合成的 1 分钟 K 线写入数据目录；并发保护在 [`yixin_data::BarStore`] 内部。
 pub(crate) fn append_live_bar(store: &yixin_data::BarStore, bar: &yixin_core::Bar) {
     if let Err(e) = store.append(&bar.instrument, "1m", std::slice::from_ref(bar)) {
+        // 落盘失败不能只落一条 warn：会话继续跑但数据静默断档，必须计数上报。
+        if let Some(counters) = yixin_core::global_counters() {
+            counters.inc_live_bar_write_failures();
+        }
         tracing::warn!(error = %e, instrument = %bar.instrument, "tick 合成 K 线落盘失败");
     }
 }

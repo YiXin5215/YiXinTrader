@@ -20,6 +20,11 @@ use crate::config::NotifyConfig;
 /// 丢弃新告警比拖垮会话更安全。
 const QUEUE_CAPACITY: usize = 256;
 
+/// 单次 webhook 请求的整体超时（含连接、发送与读响应）。
+///
+/// 不设超时时网络卡住会让发送线程永久挂起，队列堆满后所有后续告警都被丢弃。
+const WEBHOOK_TIMEOUT: Duration = Duration::from_secs(5);
+
 /// webhook 发送器。
 pub struct WebhookNotifier {
     min_level: AlertLevel,
@@ -90,9 +95,15 @@ impl WebhookNotifier {
         match self.tx.try_send(body) {
             Ok(()) => {}
             Err(TrySendError::Full(_)) => {
+                if let Some(counters) = yixin_core::global_counters() {
+                    counters.inc_webhook_dropped();
+                }
                 tracing::warn!(code = ?alert.code, "告警外发队列已满，丢弃本条告警");
             }
             Err(TrySendError::Disconnected(_)) => {
+                if let Some(counters) = yixin_core::global_counters() {
+                    counters.inc_webhook_dropped();
+                }
                 tracing::warn!("告警外发线程已退出，后续告警不再外发");
             }
         }
@@ -131,16 +142,20 @@ fn suggested_action(alert: &RiskAlert) -> &'static str {
     }
 }
 
-/// POST JSON 到 webhook，失败重试一次后落日志。
+/// POST JSON 到 webhook：整体超时，失败重试一次后落日志并计数。
 fn post_json(url: &str, body: &str) {
     let send = || {
         ureq::post(url)
+            .timeout(WEBHOOK_TIMEOUT)
             .set("Content-Type", "application/json")
             .send_string(body)
     };
     if let Err(first) = send() {
         tracing::warn!(error = %first, "告警 webhook 发送失败，重试一次");
         if let Err(second) = send() {
+            if let Some(counters) = yixin_core::global_counters() {
+                counters.inc_webhook_failures();
+            }
             tracing::error!(error = %second, "告警 webhook 重试仍失败，已放弃");
         }
     }
