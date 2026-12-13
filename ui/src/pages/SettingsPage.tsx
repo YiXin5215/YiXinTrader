@@ -234,6 +234,21 @@ export default function SettingsPage() {
               onChange={(e) => setRisk("max_cancels_per_day", Number(e.target.value))}
             />
           </Field>
+          <Field label="单日报撤合计上限" hint="报单 + 撤单合计；0 关闭">
+            <input
+              type="number"
+              value={config.risk.max_requests_per_day}
+              onChange={(e) => setRisk("max_requests_per_day", Number(e.target.value))}
+            />
+          </Field>
+          <Field label="合计预警比例" hint="0~1，达到配额该比例时预警；0 关闭">
+            <input
+              type="number"
+              step="0.05"
+              value={config.risk.total_warn_pct}
+              onChange={(e) => setRisk("total_warn_pct", Number(e.target.value))}
+            />
+          </Field>
           <Field label="报单预警比例" hint="0~1，达到配额该比例时预警；0 关闭">
             <input
               type="number"

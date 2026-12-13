@@ -104,6 +104,12 @@ export const tradingApi = {
   /** 某账户某交易日的成交明细（成交时间正序，最多 limit 条）。 */
   tradeJournal: (account: string, day: string, limit = 500) =>
     invoke<Trade[]>("trade_journal", { account, day, limit }),
+  /** 导出某账户某交易日的成交明细 CSV 到 output/，返回文件路径。 */
+  tradeJournalExport: (account: string, day: string) =>
+    invoke<string>("trade_journal_export", { account, day }),
+  /** 导出某账户某交易日的委托事件 CSV 到 output/，返回文件路径。 */
+  orderJournalExport: (account: string, day: string) =>
+    invoke<string>("order_journal_export", { account, day }),
   /** 合规日志索引：有记录的账户与交易日（会话未运行也可查）。 */
   complianceIndex: () => invoke<JournalArchive[]>("compliance_index"),
   /** 某账户某交易日的合规记录（风控拦截/告警/柜台错误/连接事件）。 */

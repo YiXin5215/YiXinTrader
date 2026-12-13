@@ -19,7 +19,7 @@ use chrono::{NaiveDate, NaiveDateTime};
 use serde::{Deserialize, Serialize};
 use yixin_core::{Order, OrderStatus};
 
-use crate::journal::{append_jsonl, jsonl_day_path, jsonl_days, read_jsonl};
+use crate::journal::{append_jsonl, format_ticks, jsonl_day_path, jsonl_days, read_jsonl, write_csv_atomic};
 use yixin_app::error::AppResult;
 
 /// 一行委托流水。
@@ -133,6 +133,58 @@ impl OrderJournal {
     /// 目录下已落盘的交易日（倒序），供流水页的日期选择使用。
     pub fn days(dir: &Path) -> AppResult<Vec<NaiveDate>> {
         jsonl_days(dir)
+    }
+
+    /// 导出某交易日的委托事件为 CSV（带 UTF-8 BOM），写到 `out_dir` 并返回路径。
+    ///
+    /// 同一委托的多行记录按观测时间排列，可直接还原「报单 → 部分成交 →
+    /// 全部成交/撤单/拒单」的全过程。`tick_of` 语义同成交导出。
+    pub fn export_day_csv(
+        dir: &Path,
+        day: NaiveDate,
+        account: &str,
+        out_dir: &Path,
+        tick_of: impl Fn(&str) -> f64,
+    ) -> AppResult<PathBuf> {
+        let events = Self::read_day(dir, day)?;
+        std::fs::create_dir_all(out_dir)?;
+        let path = out_dir.join(format!("orders-{account}-{}.csv", day.format("%Y%m%d")));
+        let mut text = String::from('\u{feff}');
+        text.push_str(
+            "观测时间,账户,合约,方向,开平,委托类型,委托价,触发价,数量,状态,已成交,成交均价,委托号,说明,组合\n",
+        );
+        for e in &events {
+            let tick = tick_of(&e.instrument);
+            let columns = [
+                e.ts.format("%Y-%m-%d %H:%M:%S%.3f").to_string(),
+                account.to_string(),
+                e.instrument.clone(),
+                e.direction.clone(),
+                e.offset.clone(),
+                e.order_type.clone(),
+                e.price.map(|p| format_ticks(p, tick)).unwrap_or_default(),
+                e.stop_price
+                    .map(|p| format_ticks(p, tick))
+                    .unwrap_or_default(),
+                e.qty.to_string(),
+                e.status.as_str().to_string(),
+                e.filled_qty.to_string(),
+                e.avg_fill_price
+                    .map(|p| format_ticks(p, tick))
+                    .unwrap_or_default(),
+                e.order_ref.clone(),
+                e.message.clone().unwrap_or_default(),
+                e.combo.clone().unwrap_or_default(),
+            ];
+            let line: Vec<String> = columns
+                .iter()
+                .map(|c| crate::compliance::csv_escape(c))
+                .collect();
+            text.push_str(&line.join(","));
+            text.push('\n');
+        }
+        write_csv_atomic(&path, &text)?;
+        Ok(path)
     }
 
     /// 重启后从当天文件恢复签名集合，避免同一状态重复写。

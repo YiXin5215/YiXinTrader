@@ -35,18 +35,29 @@ export function EquityCostPanel({
 
   return (
     <div className="cost-panel">
-      <div>
-        <Sparkline values={values} width={560} height={130} />
-        <div className="grid cols-4">
-          <Stat label="当前净值" value={last === undefined ? "-" : money(last * 100)} />
-          <Stat
-            label="区间收益"
-            value={`${signed(change)} 元 · ${signed(changePct)}%`}
-            tone={tone}
-          />
-          <Stat label="最大回撤" value={pct(maxDd)} tone={maxDd > 0 ? "down" : "plain"} />
-          <Stat label="交易日" value={`${curve.length} 天`} />
+      <div className="cost-chart">
+        <div className="cost-chart-head">
+          <span className="cost-chart-title">净值曲线 · 按交易日采样</span>
+          {curve.length >= 2 ? (
+            <span className={`tag ${tone === "plain" ? "" : tone}`}>
+              区间 {signed(change)} 元 · {signed(changePct)}%
+            </span>
+          ) : (
+            <span className="muted small">会话运行后开始采样</span>
+          )}
         </div>
+        <Sparkline values={values} width={560} height={130} />
+      </div>
+
+      <div className="grid cols-4 cost-kpis">
+        <Stat label="当前净值" value={last === undefined ? "-" : money(last * 100)} />
+        <Stat
+          label="区间收益"
+          value={`${signed(change)} 元 · ${signed(changePct)}%`}
+          tone={tone}
+        />
+        <Stat label="最大回撤" value={pct(maxDd)} tone={maxDd > 0 ? "down" : "plain"} />
+        <Stat label="交易日" value={`${curve.length} 天`} />
       </div>
 
       <div className="table-wrap">
@@ -78,7 +89,7 @@ export function EquityCostPanel({
         </table>
       </div>
 
-      <div className="table-wrap cost-products">
+      <div className="table-wrap">
         <table>
           <thead>
             <tr>

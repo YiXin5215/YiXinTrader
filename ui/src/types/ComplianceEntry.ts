@@ -20,4 +20,9 @@ instrument: string | null,
 /**
  * 结构化代码：本地为 `RiskRejectCode`，柜台为 CTP `error_id`。
  */
-code: string | null, message: string, };
+code: string | null, 
+/**
+ * 错误/事件来源：`local_risk`（本地风控）、`ctp`（柜台/交易所回报）、
+ * `app`（配置变更）。老日志没有该字段，读取时为 `None`。
+ */
+source?: string | null, message: string, };

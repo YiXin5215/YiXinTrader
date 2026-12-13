@@ -48,6 +48,7 @@ export function OrderJournalPanel({
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
+  const [note, setNote] = useState("");
 
   const specOf = useMemo(() => new Map(instruments.map((s) => [s.id, s])), [instruments]);
 
@@ -114,6 +115,25 @@ export function OrderJournalPanel({
     void load();
   }, [load]);
 
+  /** 导出当前账户当天的 CSV 到 `output/`，返回路径写进提示条。 */
+  const exportCsv = async (kind: "trade" | "order") => {
+    if (!account || !day) return;
+    setBusy(true);
+    setError("");
+    setNote("");
+    try {
+      const path =
+        kind === "trade"
+          ? await api.tradeJournalExport(account, day)
+          : await api.orderJournalExport(account, day);
+      setNote(`已导出${kind === "trade" ? "成交明细" : "委托事件"}：${path}`);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   // 两份归档都按时间正序落盘，展示一律倒序：最近一次变化在最上面。
   const tradeRows = useMemo(() => [...trades].reverse(), [trades]);
   const eventRows = useMemo(() => [...events].reverse(), [events]);
@@ -174,6 +194,14 @@ export function OrderJournalPanel({
   return (
     <>
       {error && <ErrorBanner message={error} onClose={() => setError("")} />}
+      {note && (
+        <div className="banner ok">
+          <span>{note}</span>
+          <button className="link" onClick={() => setNote("")}>
+            关闭
+          </button>
+        </div>
+      )}
 
       <div className="journal-toolbar">
         <label className="field">
@@ -206,6 +234,20 @@ export function OrderJournalPanel({
         </label>
         <button className="ghost" onClick={() => void refreshIndex()} disabled={busy}>
           {busy ? "读取中…" : "刷新"}
+        </button>
+        <button
+          className="ghost"
+          disabled={busy || !account || !day}
+          onClick={() => void exportCsv("trade")}
+        >
+          导出成交 CSV
+        </button>
+        <button
+          className="ghost"
+          disabled={busy || !account || !day}
+          onClick={() => void exportCsv("order")}
+        >
+          导出委托 CSV
         </button>
       </div>
 

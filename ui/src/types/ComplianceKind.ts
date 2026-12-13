@@ -3,4 +3,4 @@
 /**
  * 合规事件类型。`risk_*` 为本地风控，`order_*` 为柜台回报。
  */
-export type ComplianceKind = "risk_warn" | "risk_reject" | "cancel_rejected" | "halt_engaged" | "halt_released" | "order_rejected" | "conn_event" | "batch_cancel" | "duplicate_order";
+export type ComplianceKind = "risk_warn" | "risk_reject" | "cancel_rejected" | "halt_engaged" | "halt_released" | "order_rejected" | "conn_event" | "batch_cancel" | "duplicate_order" | "config_change" | "stats_snapshot";

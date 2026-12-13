@@ -6,7 +6,7 @@ use yixin_core::{Money, Offset, OrderId, OrderRequest, OrderType, Price};
 use crate::limits::{RiskContext, RiskLimits};
 use crate::monitor::{AlertCode, AlertLevel, RiskAlert};
 use crate::reject::{RiskAuditEntry, RiskReject, RiskRejectCode};
-use crate::stats::RiskStats;
+use crate::stats::{InstrumentStats, RiskStats};
 
 /// sliding 窗口保留时长：频控只需要 1 秒，统计页要“近 1 小时”，取最大者
 /// 统一保留，无需第二套时间序列。
@@ -48,9 +48,12 @@ pub struct RiskEngine {
     dup_orders: HashMap<String, VecDeque<chrono::NaiveDateTime>>,
     /// 重复撤单：委托号 → 窗口内撤单请求时刻。
     dup_cancels: HashMap<OrderId, VecDeque<chrono::NaiveDateTime>>,
+    /// 分合约当日报撤单计数：合约代码 → (报单笔数, 撤单笔数)。
+    instrument_counts: BTreeMap<String, (u32, u32)>,
     /// 当日是否已发过笔数预警：每级只提示一次，`roll_day` 时复位。
     warned_orders: bool,
     warned_cancels: bool,
+    warned_total: bool,
     /// 笔数类告警，在快照出口与 `RiskMonitor` 的账户级告警合并下发。
     count_alerts: Vec<RiskAlert>,
     /// 当前生效的熔断来源及其原因。用集合而非单值：人工急停与行情断流
@@ -78,8 +81,10 @@ impl RiskEngine {
             dup_cancels_today: 0,
             dup_orders: HashMap::new(),
             dup_cancels: HashMap::new(),
+            instrument_counts: BTreeMap::new(),
             warned_orders: false,
             warned_cancels: false,
+            warned_total: false,
             count_alerts: Vec::new(),
             halt_reasons: BTreeMap::new(),
             audit: Vec::new(),
@@ -129,8 +134,10 @@ impl RiskEngine {
             self.dup_cancels_today = 0;
             self.dup_orders.clear();
             self.dup_cancels.clear();
+            self.instrument_counts.clear();
             self.warned_orders = false;
             self.warned_cancels = false;
+            self.warned_total = false;
             self.halt_reasons.clear();
             self.orders_window.clear();
             self.cancels_window.clear();
@@ -211,8 +218,10 @@ impl RiskEngine {
             self.orders_today += 1;
             self.orders_window.push_back(ctx.now);
             self.last_order_ts = Some(ctx.now);
+            self.count_instrument(&req.instrument.to_string(), true);
             self.note_duplicate_order(req, ctx.now);
             self.maybe_warn_orders(ctx.now);
+            self.maybe_warn_total(ctx.now);
         } else {
             self.rejected_today = self.rejected_today.saturating_add(1);
         }
@@ -225,6 +234,7 @@ impl RiskEngine {
             day: self.day,
             orders_today: self.orders_today,
             cancels_today: self.cancels_today,
+            requests_today: self.orders_today.saturating_add(self.cancels_today),
             rejected_today: self.rejected_today,
             cancel_rejected_today: self.cancel_rejected_today,
             dup_orders_today: self.dup_orders_today,
@@ -236,8 +246,19 @@ impl RiskEngine {
             cancels_last_hour: count_window(&self.cancels_window, now, 3_600),
             max_orders_per_day: self.limits.max_orders_per_day,
             max_cancels_per_day: self.limits.max_cancels_per_day,
+            max_requests_per_day: self.limits.max_requests_per_day,
             order_warn_pct: self.limits.order_warn_pct,
             cancel_warn_pct: self.limits.cancel_warn_pct,
+            total_warn_pct: self.limits.total_warn_pct,
+            by_instrument: self
+                .instrument_counts
+                .iter()
+                .map(|(instrument, (orders, cancels))| InstrumentStats {
+                    instrument: instrument.clone(),
+                    orders_today: *orders,
+                    cancels_today: *cancels,
+                })
+                .collect(),
             last_order_ts: self.last_order_ts,
             last_cancel_ts: self.last_cancel_ts,
         }
@@ -371,6 +392,46 @@ impl RiskEngine {
         );
     }
 
+    /// 当日首次达到「报单 + 撤单」合计预警线时提示一次。
+    fn maybe_warn_total(&mut self, now: chrono::NaiveDateTime) {
+        if self.warned_total {
+            return;
+        }
+        let Some(line) = Self::warn_line(
+            self.limits.max_requests_per_day,
+            self.limits.total_warn_pct,
+        ) else {
+            return;
+        };
+        let total = self.orders_today.saturating_add(self.cancels_today);
+        if total < line {
+            return;
+        }
+        self.warned_total = true;
+        self.push_alert(
+            now,
+            AlertLevel::Warning,
+            AlertCode::TotalCountWarning,
+            format!(
+                "当日报撤单合计 {total} 笔（报单 {} + 撤单 {}）达到预警线 {line} 笔（上限 {} 笔），请控制交易频率",
+                self.orders_today, self.cancels_today, self.limits.max_requests_per_day
+            ),
+        );
+    }
+
+    /// 记录分合约报撤单笔数（合约维度统计口径）。
+    fn count_instrument(&mut self, instrument: &str, is_order: bool) {
+        let slot = self
+            .instrument_counts
+            .entry(instrument.to_string())
+            .or_insert((0, 0));
+        if is_order {
+            slot.0 = slot.0.saturating_add(1);
+        } else {
+            slot.1 = slot.1.saturating_add(1);
+        }
+    }
+
     /// 记入笔数告警并同步写运行日志（日志文件是人工取证入口）。
     fn push_alert(
         &mut self,
@@ -463,6 +524,20 @@ impl RiskEngine {
             ));
         }
 
+        // 监管口径「报单 + 撤单合计笔数」上限：与单日单项上限并行生效。
+        if self.limits.max_requests_per_day > 0 {
+            let total = self.orders_today.saturating_add(self.cancels_today);
+            if total >= self.limits.max_requests_per_day {
+                return Err(RiskReject::new(
+                    RiskRejectCode::DailyRequestLimit,
+                    format!(
+                        "当日报撤单合计 {total} 笔（报单 {} + 撤单 {}）已达上限 {} 笔",
+                        self.orders_today, self.cancels_today, self.limits.max_requests_per_day
+                    ),
+                ));
+            }
+        }
+
         // 开仓才增加敞口；平仓必然降低风控压力。
         if req.offset == Offset::Open {
             let projected = (ctx.net_position + req.qty * req.direction.sign()).abs();
@@ -522,6 +597,24 @@ impl RiskEngine {
         Ok(())
     }
 
+    /// 撤单被拒的统一留痕：计数 + 审计 + 返回错误。
+    fn reject_cancel(
+        &mut self,
+        now: chrono::NaiveDateTime,
+        instrument: &str,
+        reject: RiskReject,
+    ) -> Result<(), RiskReject> {
+        self.cancel_rejected_today = self.cancel_rejected_today.saturating_add(1);
+        self.audit.push(RiskAuditEntry {
+            ts: now,
+            instrument: instrument.to_string(),
+            summary: "撤单".into(),
+            accepted: false,
+            reason: Some(reject.to_string()),
+        });
+        Err(reject)
+    }
+
     /// 撤单前校验：限制频次 + 重复撤单监测。
     ///
     /// `order_id` 用于判定「同一委托在窗口内被重复提交撤单」。
@@ -540,15 +633,21 @@ impl RiskEngine {
                 RiskRejectCode::CancelRateLimit,
                 format!("当日撤单已达 {} 笔上限", self.limits.max_cancels_per_day),
             );
-            self.cancel_rejected_today = self.cancel_rejected_today.saturating_add(1);
-            self.audit.push(RiskAuditEntry {
-                ts: now,
-                instrument: instrument.to_string(),
-                summary: "撤单".into(),
-                accepted: false,
-                reason: Some(reject.to_string()),
-            });
-            return Err(reject);
+            return self.reject_cancel(now, instrument, reject);
+        }
+        // 监管口径「报单 + 撤单合计笔数」上限同样约束撤单。
+        if self.limits.max_requests_per_day > 0 {
+            let total = self.orders_today.saturating_add(self.cancels_today);
+            if total >= self.limits.max_requests_per_day {
+                let reject = RiskReject::new(
+                    RiskRejectCode::DailyRequestLimit,
+                    format!(
+                        "当日报撤单合计 {total} 笔（报单 {} + 撤单 {}）已达上限 {} 笔，撤单被拒",
+                        self.orders_today, self.cancels_today, self.limits.max_requests_per_day
+                    ),
+                );
+                return self.reject_cancel(now, instrument, reject);
+            }
         }
         let per_sec = self.limits.max_cancels_per_sec;
         if per_sec > 0 {
@@ -562,22 +661,16 @@ impl RiskEngine {
                     RiskRejectCode::CancelRateLimit,
                     format!("每秒撤单已达 {per_sec} 笔上限，请稍后重试"),
                 );
-                self.cancel_rejected_today = self.cancel_rejected_today.saturating_add(1);
-                self.audit.push(RiskAuditEntry {
-                    ts: now,
-                    instrument: instrument.to_string(),
-                    summary: "撤单".into(),
-                    accepted: false,
-                    reason: Some(reject.to_string()),
-                });
-                return Err(reject);
+                return self.reject_cancel(now, instrument, reject);
             }
         }
         self.cancels_today += 1;
         self.cancels_window.push_back(now);
         self.last_cancel_ts = Some(now);
+        self.count_instrument(instrument, false);
         self.note_duplicate_cancel(order_id, instrument, now);
         self.maybe_warn_cancels(now);
+        self.maybe_warn_total(now);
         self.audit.push(RiskAuditEntry {
             ts: now,
             instrument: instrument.to_string(),
@@ -987,5 +1080,58 @@ mod tests {
         // 另一委托号不算重复。
         assert!(r.check_cancel(now(), "SHFE.rb2601", 8).is_ok());
         assert_eq!(r.stats(now()).dup_cancels_today, 1);
+    }
+
+    #[test]
+    fn combined_order_cancel_limit_is_enforced() {
+        let sp = spec();
+        let mut r = RiskEngine::new(RiskLimits {
+            max_orders_per_day: 0,
+            max_cancels_per_day: 0,
+            max_requests_per_day: 2,
+            total_warn_pct: 0.5, // 预警线 = 1 笔
+            order_warn_pct: 0.0,
+            cancel_warn_pct: 0.0,
+            max_orders_per_sec: 0,
+            max_cancels_per_sec: 0,
+            dup_window_secs: 0,
+            ..RiskLimits::default()
+        });
+        assert!(r.check(&req(1), &ctx(&sp)).is_ok());
+        assert_eq!(r.stats(now()).requests_today, 1);
+        assert_eq!(r.count_alerts().len(), 1);
+        assert_eq!(r.count_alerts()[0].code, AlertCode::TotalCountWarning);
+
+        assert!(r.check_cancel(now(), "SHFE.rb2601", 1).is_ok());
+        assert_eq!(r.stats(now()).requests_today, 2);
+
+        // 合计达到上限后，报单与撤单都被拒绝。
+        let err = r.check(&req(1), &ctx(&sp)).unwrap_err();
+        assert_eq!(err.code, RiskRejectCode::DailyRequestLimit);
+        assert!(err.message.contains("报撤单合计 2 笔"), "{}", err.message);
+        let err = r.check_cancel(now(), "SHFE.rb2601", 2).unwrap_err();
+        assert_eq!(err.code, RiskRejectCode::DailyRequestLimit);
+        assert_eq!(r.stats(now()).cancel_rejected_today, 1);
+    }
+
+    #[test]
+    fn stats_group_orders_by_instrument() {
+        let sp = spec();
+        let mut r = RiskEngine::new(RiskLimits {
+            max_orders_per_sec: 0,
+            max_cancels_per_sec: 0,
+            max_cancels_per_day: 0,
+            dup_window_secs: 0,
+            ..RiskLimits::default()
+        });
+        assert!(r.check(&req(1), &ctx(&sp)).is_ok());
+        assert!(r.check(&req(1), &ctx(&sp)).is_ok());
+        assert!(r.check_cancel(now(), "SHFE.rb2601", 1).is_ok());
+
+        let stats = r.stats(now());
+        assert_eq!(stats.by_instrument.len(), 1);
+        assert_eq!(stats.by_instrument[0].instrument, "SHFE.rb2601");
+        assert_eq!(stats.by_instrument[0].orders_today, 2);
+        assert_eq!(stats.by_instrument[0].cancels_today, 1);
     }
 }

@@ -61,6 +61,7 @@ mod tests {
             yixin_risk::monitor::MonitorLimits,
             yixin_risk::monitor::GroupBudget,
             yixin_risk::stats::RiskStats,
+            yixin_risk::stats::InstrumentStats,
             yixin_risk::PortfolioVar,
         }
 

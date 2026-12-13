@@ -135,7 +135,9 @@ export function Tabs<T extends string>({
       {items.map((item) => (
         <button
           key={item.key}
+          type="button"
           className={item.key === value ? "active" : ""}
+          aria-pressed={item.key === value}
           onClick={() => onChange(item.key)}
         >
           {item.label}

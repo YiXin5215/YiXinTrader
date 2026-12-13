@@ -13,7 +13,7 @@ import { errorText, money } from "../format";
 import type { InstrumentSpec, ReconcileReport } from "../types";
 import { Card, ErrorBanner, Tabs } from "../ui";
 
-/** 页内分区：账户总览、交易记录、对账与持仓；各区块常驻，切换不丢筛选状态。 */
+/** 页内分区：净值与归因、交易记录、对账与持仓；各区块常驻，切换不丢筛选状态。 */
 type Zone = "overview" | "journal" | "history";
 
 /** 账户：资金、净值归因、交易记录、柜台对账与持仓历史；风险指标与告警在风控页，下单与启停在交易台。 */
@@ -51,13 +51,16 @@ export default function AccountPage({
         <div>
           <h1>账户</h1>
           <p>
-            资金、净值归因、交易记录、柜台对账与持仓历史；实时风险指标、告警与熔断判据在风控页查看，
-            阈值在设置页的 [risk] / [monitor] 段调整，下单与会话启停在交易台。
+            资金与盈亏、净值与成本归因、交易记录、柜台对账与持仓历史。
+            实时风险指标、告警与熔断在风控页；阈值在设置页的 [risk] / [monitor] 段调整，下单与会话启停在交易台。
           </p>
         </div>
-        <div className="row gap">
+        <div className="page-badges">
           <span className={`tag ${running ? "ok" : ""}`}>
             {running ? `运行中·${sessionMode === "ctp" ? "CTP" : "模拟盘"}` : "未运行"}
+          </span>
+          <span className="tag" title="资金条按柜台口径，风险指标按引擎账本">
+            {isCtp ? "柜台账本" : "本地账本"}
           </span>
           <span className="tag" title="行情与交易统一使用右上角行情源">
             {source || "仅本地数据"}
@@ -69,16 +72,6 @@ export default function AccountPage({
           )}
         </div>
       </div>
-
-      <AccountStrip
-        account={accountView}
-        trades={snap?.trades}
-        tradingDay={snap?.trading_day ?? gateway?.trading_day}
-        halted={snap?.halted}
-        haltReason={snap?.halt_reason}
-        alerts={snap?.alerts}
-        riskStats={snap?.risk_stats}
-      />
 
       {error && <ErrorBanner message={error} onClose={() => setError("")} />}
       {isCtp && (
@@ -99,25 +92,44 @@ export default function AccountPage({
         </>
       )}
 
+      <Card
+        dense
+        title="资金总览"
+        subtitle={isCtp ? "柜台报送资金；冻结与手续费按成交流水累计" : "本地模拟账户簿"}
+        actions={
+          snap && (
+            <span className="tag" title="日内亏损进度的分母基准（权益 − 日初权益）">
+              日内基准·{money(snap.day_start_equity)}
+            </span>
+          )
+        }
+      >
+        <AccountStrip
+          layout="board"
+          account={accountView}
+          trades={snap?.trades}
+          tradingDay={snap?.trading_day ?? gateway?.trading_day}
+          halted={snap?.halted}
+          haltReason={snap?.halt_reason}
+          alerts={snap?.alerts}
+          riskStats={snap?.risk_stats}
+        />
+      </Card>
+
       <div className="trading-tabsbar">
         <Tabs
           value={zone}
           onChange={setZone}
           items={[
-            { key: "overview", label: "账户总览" },
+            { key: "overview", label: "净值与归因" },
             { key: "journal", label: "交易记录" },
             { key: "history", label: "对账与持仓" },
           ]}
         />
         <div className="trading-tabsbar-actions">
-          <span className="tag" title="资金条按柜台口径，风险指标按引擎账本">
-            {isCtp ? "柜台账本" : "本地账本"}
+          <span className="tag" title="净值按交易日采样；成本拆分与品种贡献来自成交回报">
+            口径·引擎账本
           </span>
-          {snap && (
-            <span className="tag" title="日内亏损进度的分母基准（权益 − 日初权益）">
-              日内基准·{money(snap.day_start_equity)}
-            </span>
-          )}
         </div>
       </div>
 

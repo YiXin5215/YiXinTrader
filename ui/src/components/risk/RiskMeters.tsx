@@ -95,16 +95,12 @@ export function RiskMeters({
   monitor,
   risk,
   instruments,
-  halted,
-  haltReason,
 }: {
   /** 引擎账本快照：风控判据与熔断都基于这一份。 */
   ledger: LiveSnapshot | null;
   monitor: MonitorLimits | null;
   risk: RiskLimits | null;
   instruments: InstrumentSpec[];
-  halted: boolean;
-  haltReason?: string | null;
 }) {
   const specMap = useMemo(() => new Map(instruments.map((s) => [s.id, s])), [instruments]);
 
@@ -240,10 +236,6 @@ export function RiskMeters({
 
   return (
     <>
-      <div className={`risk-halt ${halted ? "halted" : "ok"}`}>
-        <span className="risk-halt-dot" />
-        {halted ? `风控熔断中：${haltReason || "开仓已暂停，平仓仍放行"}` : "未触发熔断，开仓正常"}
-      </div>
       {monitor && !monitor.enabled && (
         <div className="banner">
           <span>实时风控监控已关闭（monitor.enabled = false），下列阈值只展示不生效。</span>
@@ -273,6 +265,14 @@ export function RiskMeters({
           <span>单日报单 / 撤单</span>
           <b className="mono">
             {risk ? `${risk.max_orders_per_day} / ${risk.max_cancels_per_day} 笔` : "-"}
+          </b>
+        </div>
+        <div>
+          <span>单日报撤合计</span>
+          <b className="mono">
+            {risk
+              ? `${risk.max_requests_per_day > 0 ? risk.max_requests_per_day : "关"} 笔`
+              : "-"}
           </b>
         </div>
         <div>

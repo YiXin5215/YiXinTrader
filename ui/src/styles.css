@@ -623,6 +623,15 @@ textarea {
   line-height: 1.6;
 }
 
+/* 页头右侧状态簇（运行状态/口径/行情源）：账户与风控页共用，窄屏折到标题下方。 */
+.page-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.4rem;
+}
+
 /* ========================= 通用组件 ========================= */
 
 .card {
@@ -1446,31 +1455,63 @@ tbody tr.group-row:hover td {
   background: color-mix(in srgb, var(--danger) 14%, transparent);
 }
 
+/* 熔断是风控事件而非行情方向，用 danger 而非涨跌绿。 */
 .strip-halt {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 0.4rem;
   padding: 0 0.8rem;
-  background: var(--down-bg);
-  color: var(--down-color);
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  color: var(--danger);
   font-size: 0.88rem;
 }
 
 .cost-panel {
   display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(17.6rem, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1.12rem;
   align-items: start;
 }
 
-.cost-products {
+/* 净值曲线与 KPI 通栏，成本拆分与品种贡献两张表并排；窄屏回落单列。 */
+.cost-chart,
+.cost-kpis {
   grid-column: 1 / -1;
+}
+
+.cost-chart-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 0.8rem;
+  margin-bottom: 0.56rem;
+}
+
+.cost-chart-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.48rem;
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+
+.cost-chart-title::before {
+  content: "";
+  width: 0.8rem;
+  height: 0.08rem;
+  border-radius: 0.08rem;
+  background: var(--accent-2);
+}
+
+.cost-panel .spark {
+  height: 14.4rem;
 }
 
 @media (max-width: 68.75em) {
   .cost-panel {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -1566,11 +1607,14 @@ tbody tr.group-row:hover td {
 .trade-main {
   display: grid;
   flex: 1;
-  /* 交易区保底高度：下方「算法单/策略实例」展开后不再把图表、盘口、明细压扁，
-     空间不足时让 .page-scroll 滚动，而不是把交易区收缩到看不到。 */
-  min-height: 50vh;
+  /* 交易区保底高度用 rem 而不是 vh：窗口越高，交易区只会越长，不会缩。
+     高度不够时让 .page-scroll 滚动，避免图表/明细被下方卡片压扁。 */
+  min-height: 44rem;
   grid-template-columns: minmax(16rem, 20rem) minmax(0, 1fr) minmax(18.4rem, 21.92rem);
-  grid-template-rows: minmax(0, 1fr) clamp(9.6rem, 18vh, 14.4rem);
+  /* 下方明细/持仓行按比例分高度（40%），上下限固定为 10rem~26rem：
+     原来写死 clamp(9.6rem, 18vh, 14.4rem) 会在窗口放大后一直停在 14.4rem 上限，
+     导致「窗口变大、成交明细和持仓反而只剩三四行」。 */
+  grid-template-rows: minmax(0, 1fr) clamp(10rem, 40%, 26rem);
   grid-template-areas:
     "watch quote side"
     "tape  table side";
@@ -3477,9 +3521,10 @@ tbody tr.group-row:hover td {
   }
 }
 
-/* 窄屏或窗口过矮（如 1366×768）退化为单列纵向堆叠，页面恢复滚动：
-   双列交易布局需要约 860px 高度才能同时放下图表、盘口与下单，否则盘口只剩标题。 */
-@media (max-width: 67.5em), (max-height: 53em) {
+/* 窄屏（< 1080px）退化为单列纵向堆叠，页面恢复滚动。
+   高度不再参与断点判断：窗口变矮时交易区保持 min-height 并让页面滚动，
+   这样最大化只会让内容变多，不会因为跨过高度断点反而把面板压小。 */
+@media (max-width: 67.5em) {
   .app {
     grid-template-columns: 16.48rem minmax(0, 1fr);
   }
@@ -3964,35 +4009,214 @@ tbody tr.group-row:hover td {
   display: none;
 }
 
-/* ---------------- 熔断状态 ---------------- */
-.risk-halt {
+/* ---------------- 账户页：资金总览 ---------------- */
+/* 四个主指标成块（动态权益最左、字号最大），其余指标压成一行信息条：
+   账户页第一屏先回答「我现在有多少钱、赚没赚」，口径细节退到第二层。 */
+.account-board {
   display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  margin-bottom: 0.64rem;
-  padding: 0.4rem 0.64rem;
+  flex-direction: column;
+  gap: 0.72rem;
+}
+
+.account-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--grid-gap);
+}
+
+.account-kpi {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.24rem;
+  overflow: hidden;
+  padding: 0.64rem 0.8rem;
   border: 0.08rem solid var(--line);
-  border-radius: var(--radius-ctrl);
-  background: var(--panel-2);
-  font-size: 0.86rem;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--panel-3) 42%, var(--panel-2)), var(--panel-2));
 }
 
-.risk-halt-dot {
-  flex: none;
-  width: 0.44rem;
-  height: 0.44rem;
-  border-radius: 50%;
-  background: var(--down-color);
+.account-kpi.lead {
+  border-color: color-mix(in srgb, var(--accent) 34%, var(--line));
+  background: linear-gradient(140deg, color-mix(in srgb, var(--accent) 14%, transparent), var(--panel-2) 66%);
 }
 
-.risk-halt.halted {
+.account-kpi.lead::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0.16rem;
+  background: var(--accent-2);
+}
+
+.account-kpi-label {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.account-kpi-value {
+  font-size: 1.2rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.account-kpi.lead .account-kpi-value {
+  font-size: 1.56rem;
+}
+
+.account-kpi.up .account-kpi-value {
+  color: var(--up-color);
+}
+
+.account-kpi.down .account-kpi-value {
+  color: var(--down-color);
+}
+
+.account-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.32rem 0.48rem;
+}
+
+.account-meta-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.32rem;
+  padding: 0.16rem 0.56rem;
+  border: 0.08rem solid var(--line);
+  border-radius: var(--radius-ctrl-sm);
+  background: var(--input-bg);
+  font-size: 0.82rem;
+}
+
+.account-meta-item > span:first-child {
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+
+.account-meta-item > span:last-child {
+  font-weight: 600;
+}
+
+.account-meta-item.up > span:last-child {
+  color: var(--up-color);
+}
+
+.account-meta-item.down > span:last-child {
+  color: var(--down-color);
+}
+
+/* 告警/熔断徽标：熔断走 danger，不用涨跌绿，避免被读成「正常」。 */
+.account-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  height: var(--ctl-xs);
+  padding: 0 0.56rem;
+  border: 0.08rem solid color-mix(in srgb, var(--warn) 45%, transparent);
+  border-radius: var(--radius-ctrl-sm);
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+  color: var(--warn);
+  font-size: 0.78rem;
+}
+
+.account-badge.critical,
+.account-badge.halt {
   border-color: color-mix(in srgb, var(--danger) 45%, transparent);
   background: color-mix(in srgb, var(--danger) 12%, transparent);
   color: var(--danger);
 }
 
-.risk-halt.halted .risk-halt-dot {
+@media (max-width: 68.75em) {
+  .account-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 45em) {
+  .account-kpis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---------------- 风险态势条 ---------------- */
+/* 风控页首屏只回答一件事：现在能不能开仓。熔断时整条转红，并给出原因。 */
+.risk-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.48rem 0.8rem;
+  margin-bottom: var(--card-gap);
+  padding: 0.64rem 0.96rem;
+  border: 0.08rem solid var(--line);
+  border-left: 0.24rem solid var(--ok-color);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+}
+
+.risk-status-dot {
+  flex: none;
+  width: 0.56rem;
+  height: 0.56rem;
+  border-radius: 50%;
+  background: var(--ok-color);
+  box-shadow: 0 0 0 0.24rem var(--ok-bg);
+}
+
+.risk-status-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.08rem;
+  min-width: 0;
+}
+
+.risk-status-text strong {
+  color: var(--ok-color);
+  font-size: 0.96rem;
+  font-weight: 650;
+}
+
+.risk-status-text span {
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.risk-status-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.24rem 0.8rem;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.risk-status-meta b {
+  color: var(--text);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.risk-status-meta b.crit {
+  color: var(--danger);
+}
+
+.risk-status.halted {
+  border-color: color-mix(in srgb, var(--danger) 42%, transparent);
+  border-left-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+}
+
+.risk-status.halted .risk-status-dot {
   background: var(--danger);
+  box-shadow: 0 0 0 0.24rem color-mix(in srgb, var(--danger) 18%, transparent);
+  animation: pulse 1.8s ease-in-out infinite;
+}
+
+.risk-status.halted .risk-status-text strong,
+.risk-status.halted .risk-status-text span {
+  color: var(--danger);
 }
 
 /* ---------------- 四格风险仪表 ---------------- */
@@ -4019,10 +4243,23 @@ tbody tr.group-row:hover td {
   flex-direction: column;
   gap: 0.32rem;
   min-width: 0;
-  padding: 0.56rem 0.64rem;
+  padding: 0.64rem 0.72rem;
   border: 0.08rem solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--panel-2);
+  transition:
+    border-color 0.2s ease,
+    background 0.2s ease;
+}
+
+/* 越线后整块卡片跟着变色：单靠进度条颜色，视线容易漏掉告警。 */
+.risk-meter.warn {
+  border-color: color-mix(in srgb, var(--warn) 38%, var(--line));
+}
+
+.risk-meter.danger {
+  border-color: color-mix(in srgb, var(--danger) 42%, var(--line));
+  background: color-mix(in srgb, var(--danger) 7%, var(--panel-2));
 }
 
 .risk-meter-head {
@@ -4041,7 +4278,7 @@ tbody tr.group-row:hover td {
 }
 
 .risk-meter-value {
-  font-size: 1rem;
+  font-size: 1.08rem;
   font-weight: 650;
   letter-spacing: -0.01em;
   white-space: nowrap;
@@ -4049,7 +4286,7 @@ tbody tr.group-row:hover td {
 
 .risk-meter-track {
   position: relative;
-  height: 0.44rem;
+  height: 0.5rem;
   border-radius: 50rem;
   background: var(--panel-3);
 }

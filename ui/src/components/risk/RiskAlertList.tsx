@@ -18,6 +18,7 @@ const CODE_TEXT: Record<AlertCode, string> = {
   sector_concentration_high: "板块集中度",
   order_count_warning: "报单笔数预警",
   cancel_count_warning: "撤单笔数预警",
+  total_count_warning: "报撤合计预警",
   duplicate_order_warning: "重复指令预警",
   group_margin_high: "组合保证金超限",
   group_exposure_high: "组合敞口超限",

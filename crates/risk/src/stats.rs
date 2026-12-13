@@ -7,6 +7,16 @@ use chrono::{NaiveDate, NaiveDateTime};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+/// 单合约的当日报撤单计数（监管要求按合约维度可查）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct InstrumentStats {
+    pub instrument: String,
+    /// 当日该合约的报单笔数。
+    pub orders_today: u32,
+    /// 当日该合约的撤单笔数。
+    pub cancels_today: u32,
+}
+
 /// 交易笔数快照。`*_today` 为当日累计（跨日由 `RiskEngine::roll_day` 清零），
 /// `*_last_min` / `*_last_hour` 为滑动窗口计数。
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
@@ -17,6 +27,8 @@ pub struct RiskStats {
     pub orders_today: u32,
     /// 当日通过频控的撤单笔数。
     pub cancels_today: u32,
+    /// 当日「报单 + 撤单」合计笔数（= `orders_today + cancels_today`）。
+    pub requests_today: u32,
     /// 当日报单被本地风控拒绝的笔数（含频控、熔断、资金不足等）。
     pub rejected_today: u32,
     /// 当日撤单被本地风控拒绝的笔数。
@@ -34,9 +46,14 @@ pub struct RiskStats {
     /// 生效中的阈值，随快照下发，前端不必再读配置。
     pub max_orders_per_day: u32,
     pub max_cancels_per_day: u32,
+    /// 单日「报单 + 撤单」合计上限；0 表示不限制。
+    pub max_requests_per_day: u32,
     /// 预警比例（0~1）；0 表示关闭预警。
     pub order_warn_pct: f64,
     pub cancel_warn_pct: f64,
+    pub total_warn_pct: f64,
+    /// 分合约统计，按合约代码升序；空表示当日尚无报单。
+    pub by_instrument: Vec<InstrumentStats>,
     pub last_order_ts: Option<NaiveDateTime>,
     pub last_cancel_ts: Option<NaiveDateTime>,
 }

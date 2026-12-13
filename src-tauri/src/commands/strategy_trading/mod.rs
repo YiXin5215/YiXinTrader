@@ -47,6 +47,8 @@ pub(crate) fn names() -> &'static [&'static str] {
         "journal_index",
         "order_journal",
         "trade_journal",
+        "order_journal_export",
+        "trade_journal_export",
         "compliance_index",
         "compliance_day",
         "compliance_export",
