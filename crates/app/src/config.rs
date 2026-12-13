@@ -12,8 +12,11 @@ use crate::error::{AppError, AppResult};
 use crate::paths::AppPaths;
 
 /// 顶层配置。缺省字段全部走 Default，允许只写关心的部分。
+///
+/// `deny_unknown_fields`：拼错的键（如 `max_orber_qty`）必须报错而不是被静默
+/// 丢弃，否则用户以为改了的阈值其实没生效。
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct AppConfig {
     /// 初始资金（元）。
     pub initial_balance: f64,
@@ -85,21 +88,81 @@ fn default_bar_synthesis() -> String {
 impl AppConfig {
     pub fn load(path: impl AsRef<Path>) -> AppResult<Self> {
         let text = std::fs::read_to_string(path)?;
-        Ok(toml::from_str(&text)?)
+        let config: Self = toml::from_str(&text)?;
+        config.validate()?;
+        Ok(config)
     }
 
     /// 文件不存在时返回默认配置（首次启动不报错）。
     pub fn load_or_default(path: impl AsRef<Path>) -> AppResult<Self> {
         match std::fs::read_to_string(path) {
-            Ok(text) => Ok(toml::from_str(&text)?),
+            Ok(text) => {
+                let config: Self = toml::from_str(&text)?;
+                config.validate()?;
+                Ok(config)
+            }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(AppConfig::default()),
             Err(e) => Err(AppError::Io(e)),
+        }
+    }
+
+    /// 校验配置合法性：非法阈值不得进入交易链路。
+    ///
+    /// 要拦的是「静默失效」类错误：`max_daily_loss = -1`（熔断判据是 `> 0`，
+    /// 负数等于永久关闭）、`nan` 百分比（任何比较都为假）、拼错的键被忽略。
+    /// 所有问题一次性聚合返回，避免改一个报一个。
+    pub fn validate(&self) -> AppResult<()> {
+        let mut errors: Vec<String> = Vec::new();
+        // 资金以「分」为 i64 存储：上限 1e12 元（=1e14 分）远离 i64 饱和边界，
+        // 防止 f64→i64 饱和转换把资金静默截成 i64::MAX。
+        const MAX_BALANCE_YUAN: f64 = 1e12;
+        if !self.initial_balance.is_finite()
+            || self.initial_balance <= 0.0
+            || self.initial_balance > MAX_BALANCE_YUAN
+        {
+            errors.push(format!(
+                "initial_balance 必须在 (0, {MAX_BALANCE_YUAN}] 元范围内，当前 {}",
+                self.initial_balance
+            ));
+        }
+        errors.extend(self.risk.validate().err());
+        errors.extend(self.monitor.validate().err());
+        // 止损止盈的阈值单位是 tick，<= 0 表示禁用；负数只会让规则静默失效。
+        for (name, ticks) in [
+            ("stop.stop_loss_ticks", self.stop.stop_loss_ticks),
+            ("stop.take_profit_ticks", self.stop.take_profit_ticks),
+            ("stop.trailing_ticks", self.stop.trailing_ticks),
+        ] {
+            if ticks < 0 {
+                errors.push(format!("{name} 不能为负数（0 表示禁用），当前 {ticks}"));
+            }
+        }
+        for (product, levels) in &self.stop.per_product {
+            for (name, ticks) in [
+                ("stop_loss_ticks", levels.stop_loss_ticks),
+                ("take_profit_ticks", levels.take_profit_ticks),
+                ("trailing_ticks", levels.trailing_ticks),
+            ] {
+                if ticks < 0 {
+                    errors.push(format!(
+                        "stop.per_product.{product}.{name} 不能为负数（0 表示禁用），当前 {ticks}"
+                    ));
+                }
+            }
+        }
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(AppError::Config(errors.join("；")))
         }
     }
 
     /// 保存配置。已声明环境变量来源的凭据会被清空后再写盘，
     /// 避免「配置里存明文 + 环境变量覆盖」两套来源并存，导致明文长期驻留磁盘。
     pub fn save(&self, path: impl AsRef<Path>) -> AppResult<()> {
+        // 先校验再落盘：否则非法阈值会写进 app.toml，下次启动直接拒绝启动，
+        // 而那时用户已经没法从界面改回来（界面本身起不来）。
+        self.validate()?;
         let mut copy = self.clone();
         for acc in &mut copy.accounts {
             if acc
@@ -134,6 +197,14 @@ impl AppConfig {
         }
     }
 
+    /// 实盘风控阈值：原样返回配置里的 `[risk]`，**保留** `enforce_sessions`。
+    ///
+    /// 不能复用 [`Self::backtest_risk`]：那条路径强制关掉交易时段校验，
+    /// 实盘沿用它等于把时段校验永久关闭，夜盘/非交易时段也能报单。
+    pub fn live_risk(&self) -> RiskLimits {
+        self.risk.clone()
+    }
+
     /// 实盘 K 线是否按「合约 + 周期」隔离合成；`legacy` 为旧单实例路径。
     pub fn bar_synthesis_per_instrument(&self) -> bool {
         !self.bar_synthesis.trim().eq_ignore_ascii_case("legacy")
@@ -158,7 +229,7 @@ impl AppConfig {
 /// 由应用配置装配实盘会话配置：请求只覆盖资金与滑点，其余取配置默认值。
 ///
 /// 板块映射来自 `config/products.toml`，供实盘的板块集中度告警使用；
-/// 资金口径与回测共用 `backtest_risk`（历史数据可能落在夜盘/非交易时段）。
+/// 风控取 [`AppConfig::live_risk`]（保留交易时段校验），不要用回测口径。
 pub fn live_config(
     config: &AppConfig,
     paths: &AppPaths,
@@ -179,7 +250,7 @@ pub fn live_config(
         initial_balance: Money::from_yuan(initial_balance.unwrap_or(config.initial_balance)),
         slippage_ticks: slippage_ticks.unwrap_or(config.slippage_ticks),
         close_today_first: true,
-        risk: Some(config.backtest_risk()),
+        risk: Some(config.live_risk()),
         calendar: calendar.clone(),
         stop_rules: config.stop.clone(),
         monitor: config.monitor.clone(),
@@ -194,7 +265,7 @@ pub fn live_config(
 
 /// 风控告警 webhook 外发配置（`config/app.toml` 的 `[notify]` 段）。
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct NotifyConfig {
     /// 总开关；关闭时不建立外发线程。
     pub enabled: bool,
@@ -225,7 +296,7 @@ impl Default for NotifyConfig {
 /// 3. 全局 `YIXIN_CTP_PASSWORD` / `YIXIN_CTP_AUTH_CODE`；
 /// 4. 配置里的明文字段（仅建议用于 SimNow 等公开测试账户）。
 #[derive(Debug, Clone, Default, Serialize, Deserialize, ts_rs::TS)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct AccountConfig {
     pub name: String,
     pub broker_id: String,
@@ -455,5 +526,162 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         let cal = load_calendar(&path).unwrap();
         assert!(cal.holidays.is_empty());
+    }
+
+    #[test]
+    fn live_risk_keeps_session_enforcement() {
+        let cfg = AppConfig::default();
+        assert!(cfg.live_risk().enforce_sessions, "实盘必须保留交易时段校验");
+        assert!(
+            !cfg.backtest_risk().enforce_sessions,
+            "回测口径仍强制关闭时段校验"
+        );
+        // 用户显式关闭时实盘也尊重配置值，不做二次覆盖。
+        let mut off = cfg.clone();
+        off.risk.enforce_sessions = false;
+        assert!(!off.live_risk().enforce_sessions);
+    }
+
+    #[test]
+    fn validate_rejects_unsafe_risk_limits() {
+        assert!(
+            AppConfig::default().validate().is_ok(),
+            "默认配置必须通过校验"
+        );
+
+        let nan = AppConfig {
+            risk: RiskLimits {
+                max_daily_loss: f64::NAN,
+                ..RiskLimits::default()
+            },
+            ..AppConfig::default()
+        };
+        assert!(nan.validate().is_err(), "NaN 日亏损上限必须拒绝");
+
+        let negative = AppConfig {
+            risk: RiskLimits {
+                max_daily_loss: -100.0,
+                ..RiskLimits::default()
+            },
+            ..AppConfig::default()
+        };
+        assert!(
+            negative.validate().is_err(),
+            "负数日亏损上限会让熔断静默失效"
+        );
+
+        let zero_qty = AppConfig {
+            risk: RiskLimits {
+                max_order_qty: 0,
+                ..RiskLimits::default()
+            },
+            ..AppConfig::default()
+        };
+        assert!(zero_qty.validate().is_err(), "0 手限额等于全拒单");
+
+        let bad_pct = AppConfig {
+            risk: RiskLimits {
+                order_warn_pct: 1.5,
+                ..RiskLimits::default()
+            },
+            ..AppConfig::default()
+        };
+        assert!(bad_pct.validate().is_err(), "预警比例必须在 0~1");
+
+        let bad_monitor = AppConfig {
+            monitor: MonitorLimits {
+                margin_usage_critical_pct: f64::NAN,
+                ..MonitorLimits::default()
+            },
+            ..AppConfig::default()
+        };
+        assert!(bad_monitor.validate().is_err(), "NaN 监控阈值必须拒绝");
+
+        let warn_after_critical = AppConfig {
+            monitor: MonitorLimits {
+                margin_usage_warn_pct: 0.9,
+                margin_usage_critical_pct: 0.5,
+                ..MonitorLimits::default()
+            },
+            ..AppConfig::default()
+        };
+        assert!(
+            warn_after_critical.validate().is_err(),
+            "预警阈值晚于危险阈值等于没有预警"
+        );
+
+        let bad_balance = AppConfig {
+            initial_balance: 0.0,
+            ..AppConfig::default()
+        };
+        assert!(bad_balance.validate().is_err(), "初始资金必须为正");
+
+        let huge_balance = AppConfig {
+            initial_balance: 1e30,
+            ..AppConfig::default()
+        };
+        assert!(
+            huge_balance.validate().is_err(),
+            "超额资金会饱和成 i64::MAX，必须拒绝"
+        );
+
+        let bad_stop = AppConfig {
+            stop: StopRules {
+                stop_loss_ticks: -1,
+                ..StopRules::default()
+            },
+            ..AppConfig::default()
+        };
+        assert!(bad_stop.validate().is_err(), "负 tick 止损会静默失效");
+    }
+
+    #[test]
+    fn unknown_config_keys_are_rejected() {
+        let text = r#"
+[risk]
+max_order_qty = 10
+max_position_qty = 10
+max_daily_loss = 1000.0
+max_orders_per_day = 10
+max_cancels_per_day = 10
+max_orders_per_sec = 1
+max_cancels_per_sec = 1
+max_price_deviation_pct = 0.05
+enforce_sessions = true
+max_orber_qty = 10
+"#;
+        let err = toml::from_str::<AppConfig>(text).unwrap_err();
+        assert!(
+            err.to_string().contains("max_orber_qty"),
+            "拼错的风控键必须报错：{err}"
+        );
+
+        let err = toml::from_str::<AppConfig>("initial_balanse = 1.0").unwrap_err();
+        assert!(
+            err.to_string().contains("initial_balanse"),
+            "顶层未知键必须报错：{err}"
+        );
+    }
+
+    #[test]
+    fn save_rejects_invalid_config() {
+        let dir = std::env::temp_dir().join("yixin_cfg_save_invalid");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("app.toml");
+
+        let bad = AppConfig {
+            risk: RiskLimits {
+                max_order_qty: 0,
+                ..RiskLimits::default()
+            },
+            ..AppConfig::default()
+        };
+        assert!(bad.save(&path).is_err(), "非法阈值不得写盘");
+        assert!(!path.exists(), "校验失败时不应产生配置文件");
+
+        AppConfig::default().save(&path).unwrap();
+        assert!(path.exists(), "合法配置应正常写盘");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

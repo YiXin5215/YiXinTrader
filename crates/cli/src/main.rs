@@ -494,8 +494,13 @@ fn main() -> Result<()> {
     paths.ensure_dirs().context("创建工作区目录失败")?;
     tracing::info!(root = %paths.root().display(), "工作区已就绪");
 
-    let config =
-        AppConfig::load_or_default(paths.config_file("app.toml")).context("读取配置失败")?;
+    let config_path = paths.config_file("app.toml");
+    let config = AppConfig::load_or_default(&config_path).with_context(|| {
+        format!(
+            "读取配置失败（{}）：请修正该文件后重试",
+            config_path.display()
+        )
+    })?;
     let specs = Arc::new(
         InstrumentSpecs::load_or_builtin(paths.config_file("instruments.toml"))
             .context("读取合约规格失败")?,

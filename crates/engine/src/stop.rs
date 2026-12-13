@@ -29,7 +29,10 @@ impl StopLevels {
 }
 
 /// 全局止损止盈规则。字段均可在 `config/app.toml` 的 `[stop]` 段覆盖。
+///
+/// `deny_unknown_fields`：拼错的键必须报错，否则止损规则会被静默跳过。
 #[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
 pub struct StopRules {
     /// 全局默认止损（tick），对未在 [`StopRules::per_product`] 中覆盖的品种生效。
     pub stop_loss_ticks: i64,

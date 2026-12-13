@@ -56,7 +56,10 @@ pub struct RiskAlert {
 }
 
 /// 实时风控监控阈值（全部可在 `config/app.toml` 的 `[monitor]` 段覆盖）。
+///
+/// `deny_unknown_fields`：拼错的键必须报错，不能静默沿用默认值。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
 pub struct MonitorLimits {
     /// 总开关；关闭后不产生任何告警，也不触发停止开仓。
     pub enabled: bool,
@@ -75,6 +78,49 @@ pub struct MonitorLimits {
     pub max_sector_margin_pct: f64,
     /// 同类型告警的去重冷却（秒）。
     pub cooldown_secs: i64,
+}
+
+impl MonitorLimits {
+    /// 校验阈值合法性：`NaN`/负数比例会让告警判据恒为假，等于关掉监控。
+    pub fn validate(&self) -> Result<(), String> {
+        for (name, pct) in [
+            ("monitor.margin_usage_warn_pct", self.margin_usage_warn_pct),
+            (
+                "monitor.margin_usage_critical_pct",
+                self.margin_usage_critical_pct,
+            ),
+            ("monitor.daily_loss_warn_pct", self.daily_loss_warn_pct),
+        ] {
+            if !pct.is_finite() || !(0.0..=1.0).contains(&pct) {
+                return Err(format!("{name} 必须是 0~1 之间的有限数，当前 {pct}"));
+            }
+        }
+        for (name, v) in [
+            ("monitor.max_gross_leverage", self.max_gross_leverage),
+            (
+                "monitor.max_product_margin_pct",
+                self.max_product_margin_pct,
+            ),
+            ("monitor.max_sector_margin_pct", self.max_sector_margin_pct),
+        ] {
+            if !v.is_finite() || v < 0.0 {
+                return Err(format!("{name} 必须是有限的非负数，当前 {v}"));
+            }
+        }
+        if self.enabled && self.margin_usage_warn_pct > self.margin_usage_critical_pct {
+            return Err(format!(
+                "monitor.margin_usage_warn_pct（{}）不能大于 margin_usage_critical_pct（{}），否则预警永远不会先于危险阈值触发",
+                self.margin_usage_warn_pct, self.margin_usage_critical_pct
+            ));
+        }
+        if self.cooldown_secs < 0 {
+            return Err(format!(
+                "monitor.cooldown_secs 不能为负数，当前 {}",
+                self.cooldown_secs
+            ));
+        }
+        Ok(())
+    }
 }
 
 impl Default for MonitorLimits {
@@ -97,7 +143,7 @@ impl Default for MonitorLimits {
 /// 成员合约以产品级前缀匹配（`SHFE.rb` 命中 `rb2601`），空列表表示由实例
 /// 自行登记（引擎侧未提供成员时不参与组级评估）。
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct GroupBudget {
     pub name: String,
     pub instruments: Vec<String>,
