@@ -24,7 +24,10 @@ fn default_max_requests_per_day() -> u32 {
 }
 
 /// 风控阈值（全部可在 `config/risk.toml` 覆盖）。
+///
+/// `deny_unknown_fields`：拼错的键必须报错，不能静默沿用默认值。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
 pub struct RiskLimits {
     /// 单笔最大手数。
     pub max_order_qty: i64,
@@ -89,6 +92,49 @@ impl Default for RiskLimits {
             enforce_sessions: true,
             emergency_flatten_on: Vec::new(),
         }
+    }
+}
+
+impl RiskLimits {
+    /// 校验阈值合法性，返回第一条不合法项的描述。
+    ///
+    /// 重点拦「静默失效」：`max_daily_loss` 的熔断判据是 `cents() > 0`，
+    /// 负数等于永久关闭日亏损熔断；`NaN` 与任何数比较都为假，同样会关掉判据。
+    pub fn validate(&self) -> Result<(), String> {
+        if self.max_order_qty <= 0 {
+            return Err(format!(
+                "risk.max_order_qty 必须大于 0，当前 {}",
+                self.max_order_qty
+            ));
+        }
+        if self.max_position_qty <= 0 {
+            return Err(format!(
+                "risk.max_position_qty 必须大于 0，当前 {}",
+                self.max_position_qty
+            ));
+        }
+        if !self.max_daily_loss.is_finite() || self.max_daily_loss < 0.0 {
+            return Err(format!(
+                "risk.max_daily_loss 必须是有限的非负数（元），当前 {}",
+                self.max_daily_loss
+            ));
+        }
+        if !self.max_price_deviation_pct.is_finite() || self.max_price_deviation_pct < 0.0 {
+            return Err(format!(
+                "risk.max_price_deviation_pct 必须是有限的非负数，当前 {}",
+                self.max_price_deviation_pct
+            ));
+        }
+        for (name, pct) in [
+            ("risk.total_warn_pct", self.total_warn_pct),
+            ("risk.order_warn_pct", self.order_warn_pct),
+            ("risk.cancel_warn_pct", self.cancel_warn_pct),
+        ] {
+            if !pct.is_finite() || !(0.0..=1.0).contains(&pct) {
+                return Err(format!("{name} 必须是 0~1 之间的有限数，当前 {pct}"));
+            }
+        }
+        Ok(())
     }
 }
 
