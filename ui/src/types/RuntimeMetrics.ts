@@ -39,4 +39,16 @@ risk_rejects: number,
 /**
  * 算法单累计发出的子单数。
  */
-algo_children: number, };
+algo_children: number, 
+/**
+ * 实时 K 线落盘失败次数。
+ */
+live_bar_write_failures: number, 
+/**
+ * 告警 webhook 重试后仍发送失败的次数。
+ */
+webhook_failures: number, 
+/**
+ * 告警外发被丢弃的次数（队列已满或发送线程已退出）。
+ */
+webhook_dropped: number, };

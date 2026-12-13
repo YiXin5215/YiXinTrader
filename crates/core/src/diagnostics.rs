@@ -70,6 +70,12 @@ pub struct RuntimeMetrics {
     pub risk_rejects: u64,
     /// 算法单累计发出的子单数。
     pub algo_children: u64,
+    /// 实时 K 线落盘失败次数。
+    pub live_bar_write_failures: u64,
+    /// 告警 webhook 重试后仍发送失败的次数。
+    pub webhook_failures: u64,
+    /// 告警外发被丢弃的次数（队列已满或发送线程已退出）。
+    pub webhook_dropped: u64,
 }
 
 /// 手搓原子计数器：桌面会话生命周期内 u64 不会溢出，无需衰减逻辑。
@@ -87,6 +93,9 @@ pub struct RuntimeCounters {
     parquet_writes: AtomicU64,
     risk_rejects: AtomicU64,
     algo_children: AtomicU64,
+    live_bar_write_failures: AtomicU64,
+    webhook_failures: AtomicU64,
+    webhook_dropped: AtomicU64,
     /// 最近一次事件投递时刻（相对 `started` 的纳秒数）。
     last_delivery_ns: AtomicU64,
 }
@@ -109,6 +118,9 @@ impl RuntimeCounters {
             parquet_writes: AtomicU64::new(0),
             risk_rejects: AtomicU64::new(0),
             algo_children: AtomicU64::new(0),
+            live_bar_write_failures: AtomicU64::new(0),
+            webhook_failures: AtomicU64::new(0),
+            webhook_dropped: AtomicU64::new(0),
             last_delivery_ns: AtomicU64::new(0),
         }
     }
@@ -131,6 +143,21 @@ impl RuntimeCounters {
 
     pub fn inc_algo_children(&self) {
         self.algo_children.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// 记录一次实时 K 线落盘失败。
+    pub fn inc_live_bar_write_failures(&self) {
+        self.live_bar_write_failures.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// 记录一次告警 webhook 发送失败（重试后仍失败计一次）。
+    pub fn inc_webhook_failures(&self) {
+        self.webhook_failures.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// 记录一次告警外发丢弃（队列满或发送线程退出）。
+    pub fn inc_webhook_dropped(&self) {
+        self.webhook_dropped.fetch_add(1, Ordering::Relaxed);
     }
 
     /// 记录事件投递时刻（生产者侧调用）。
@@ -174,6 +201,9 @@ impl RuntimeCounters {
             },
             risk_rejects: self.risk_rejects.load(Ordering::Relaxed),
             algo_children: self.algo_children.load(Ordering::Relaxed),
+            live_bar_write_failures: self.live_bar_write_failures.load(Ordering::Relaxed),
+            webhook_failures: self.webhook_failures.load(Ordering::Relaxed),
+            webhook_dropped: self.webhook_dropped.load(Ordering::Relaxed),
         }
     }
 }
