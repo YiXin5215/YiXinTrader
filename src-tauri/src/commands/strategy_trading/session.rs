@@ -468,6 +468,10 @@ pub(crate) fn start_ctp_trading(
         // tick 写进同一根 K 线；同时 1m 用于落盘、会话周期用于驱动。
         let mut synth = LiveSynthesis::new(synth_periods, legacy_synthesis);
         let mut last_timer = std::time::Instant::now();
+        // 快照限频：状态变化（成交、盯市、风控）几乎每 tick 都发生，但快照只是
+        // 给前端刷面板；4~5Hz 足够流畅，避免持会话锁反复序列化、事件泵被淹没。
+        const SNAPSHOT_MIN_INTERVAL: Duration = Duration::from_millis(200);
+        let mut last_snapshot: Option<std::time::Instant> = None;
         // 行情断流监测：只在交易时段判定，避开收盘后的正常静默。
         const MD_STALE_SECS: u64 = 15;
         let mut last_tick_at = std::time::Instant::now();
@@ -553,7 +557,9 @@ pub(crate) fn start_ctp_trading(
                     let _ = app.emit("trading-error", reason);
                     changed = true;
                 }
-                if changed {
+                let snapshot_due = last_snapshot.is_none_or(|at| at.elapsed() >= SNAPSHOT_MIN_INTERVAL);
+                if changed && snapshot_due {
+                    last_snapshot = Some(std::time::Instant::now());
                     snapshot = Some(service.snapshot());
                 }
             }
@@ -564,14 +570,21 @@ pub(crate) fn start_ctp_trading(
                 let _ = app.emit("trading-snapshot", &s);
             }
         }
+        // 停止前补一次快照：限频可能吞掉最后几笔流水，停止后前端需要最终状态。
+        // 与常规快照一样在锁外发事件，避免前端回调反向取锁。
+        let mut final_snapshot = None;
         if let Ok(mut guard) = trading.lock() {
             if let Some(service) = guard.as_ref() {
                 // 停前再同步一次，确保最后一笔成交也落盘。
                 let _ = service.sync_gateway();
                 let _ = service.on_event(yixin_core::Event::Stop);
                 service.stop_gateway();
+                final_snapshot = Some(service.snapshot());
             }
             *guard = None;
+        }
+        if let Some(snapshot) = final_snapshot {
+            let _ = app.emit("trading-snapshot", &snapshot);
         }
         // 停止时补齐所有未完成的 K 线（只有 1m 参与落盘）。
         if record_market_data {
