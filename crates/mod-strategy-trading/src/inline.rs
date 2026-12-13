@@ -27,7 +27,10 @@ pub fn compile(
     let mut effective = params.clone();
     // 合约为空时保留脚本自己的默认值，避免把空合约注入成下单标的。
     if !instrument.trim().is_empty() {
-        effective.insert("instrument".to_string(), ParamValue::Text(instrument.to_string()));
+        effective.insert(
+            "instrument".to_string(),
+            ParamValue::Text(instrument.to_string()),
+        );
     }
     Ok(Box::new(ScriptStrategy::new(
         format!("{label}（未保存）"),

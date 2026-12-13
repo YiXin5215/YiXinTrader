@@ -46,7 +46,8 @@ impl DataService {
             }
             Err(e) => return Err(e.into()),
         };
-        let mut report = readiness_from_index(&id, period, source_period, index, from, to, Vec::new());
+        let mut report =
+            readiness_from_index(&id, period, source_period, index, from, to, Vec::new());
         self.apply_audit_note(&mut report, from, to);
         Ok(report)
     }

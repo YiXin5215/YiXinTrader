@@ -67,8 +67,12 @@ pub fn record(paths: &AppPaths, record: EquivalenceRecord) -> AppResult<()> {
         std::fs::create_dir_all(dir)?;
     }
     let json = serde_json::to_string_pretty(&records)?;
-    std::fs::write(&file, json)
-        .map_err(|e| AppError::Io(std::io::Error::new(e.kind(), format!("写入等价性记录失败: {e}"))))
+    std::fs::write(&file, json).map_err(|e| {
+        AppError::Io(std::io::Error::new(
+            e.kind(),
+            format!("写入等价性记录失败: {e}"),
+        ))
+    })
 }
 
 /// 护栏校验：原生策略未通过等价性对比时给出可执行的错误提示。
@@ -126,14 +130,16 @@ mod tests {
         assert!(ensure_allowed(&paths, &native).is_ok());
 
         // 另一个原生策略仍是未通过状态。
-        assert!(ensure_allowed(
-            &paths,
-            &StrategyRef::Breakout {
-                entry: 20,
-                exit: 10,
-                lots: 1
-            }
-        )
-        .is_err());
+        assert!(
+            ensure_allowed(
+                &paths,
+                &StrategyRef::Breakout {
+                    entry: 20,
+                    exit: 10,
+                    lots: 1
+                }
+            )
+            .is_err()
+        );
     }
 }

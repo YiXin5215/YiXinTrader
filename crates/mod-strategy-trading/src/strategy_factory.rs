@@ -79,13 +79,15 @@ impl StrategyFactory for StrategyTradingFactory {
                 // 单合约口径：合约由回测数据集 / 实盘实例决定，脚本不再用自己的参数配置。
                 // 这里强制覆盖，避免旧脚本保留的 instrument 默认值与所选合约不一致。
                 let mut effective = params.clone();
-                effective.insert("instrument".to_string(), ParamValue::Text(instrument.to_string()));
+                effective.insert(
+                    "instrument".to_string(),
+                    ParamValue::Text(instrument.to_string()),
+                );
                 // 组合脚本自动识别：定义了 on_bars(ctx, bars) 的脚本按组合层驱动，
                 // 经 PortfolioAdapter 装箱（对齐闸门默认要求全腿到齐，可用参数
                 // `require_all=0` 放宽为「有腿就动」）；否则按单合约脚本加载。
                 if is_portfolio_script(&source)? {
-                    let portfolio =
-                        ScriptPortfolioStrategy::new(name.clone(), source, effective)?;
+                    let portfolio = ScriptPortfolioStrategy::new(name.clone(), source, effective)?;
                     let require_all = over_bool(&nums, "require_all", true);
                     let cfg = PortfolioConfig { require_all };
                     Ok(Some(boxed_portfolio_with(portfolio, cfg)))

@@ -397,10 +397,9 @@ impl RiskEngine {
         if self.warned_total {
             return;
         }
-        let Some(line) = Self::warn_line(
-            self.limits.max_requests_per_day,
-            self.limits.total_warn_pct,
-        ) else {
+        let Some(line) =
+            Self::warn_line(self.limits.max_requests_per_day, self.limits.total_warn_pct)
+        else {
             return;
         };
         let total = self.orders_today.saturating_add(self.cancels_today);

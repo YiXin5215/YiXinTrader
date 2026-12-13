@@ -37,7 +37,11 @@ impl DataService {
     ///   Warning 都算可疑（可疑数据只标记，不删除）；
     /// - 同时输出 tick 覆盖率：区分「无 bar 有 tick」与「两者皆无」；
     /// - 结论写入旁路清单，供回测/回放前提示。
-    pub fn audit(&self, from: Option<NaiveDate>, to: Option<NaiveDate>) -> AppResult<DataAuditReport> {
+    pub fn audit(
+        &self,
+        from: Option<NaiveDate>,
+        to: Option<NaiveDate>,
+    ) -> AppResult<DataAuditReport> {
         if let (Some(f), Some(t)) = (from, to) {
             if f > t {
                 return Err(crate::error::AppError::Invalid(
@@ -148,9 +152,10 @@ impl DataService {
                         stat.bars_removed
                     ));
                 }
-                Err(e) => report
-                    .items
-                    .push(format!("{}/{} 删除失败：{e}", suspect.instrument, suspect.period)),
+                Err(e) => report.items.push(format!(
+                    "{}/{} 删除失败：{e}",
+                    suspect.instrument, suspect.period
+                )),
             }
         }
         if !dry_run && report.datasets > 0 {
@@ -204,14 +209,21 @@ impl DataService {
                 Err(_) => continue,
             };
             let bar_days: BTreeSet<NaiveDate> = match store.day_index_cached(&id, period) {
-                Ok(index) => index.days.into_iter().filter(|d| in_range(*d, from, to)).collect(),
+                Ok(index) => index
+                    .days
+                    .into_iter()
+                    .filter(|d| in_range(*d, from, to))
+                    .collect(),
                 Err(_) => BTreeSet::new(),
             };
             let ticks = tick_days.remove(&id.to_string()).unwrap_or_default();
             if bar_days.is_empty() && ticks.is_empty() {
                 continue;
             }
-            let weekdays = weekdays_between(from.or_else(|| bar_days.first().copied()), to.or_else(|| bar_days.last().copied()));
+            let weekdays = weekdays_between(
+                from.or_else(|| bar_days.first().copied()),
+                to.or_else(|| bar_days.last().copied()),
+            );
             let empty_days: Vec<String> = weekdays
                 .into_iter()
                 .filter(|d| !bar_days.contains(d) && !ticks.contains(d))
@@ -222,10 +234,7 @@ impl DataService {
                 bar_days: bar_days.len(),
                 tick_days: ticks.len(),
                 bar_without_tick: bar_days.difference(&ticks).count(),
-                tick_without_bar: ticks
-                    .difference(&bar_days)
-                    .map(|d| d.to_string())
-                    .collect(),
+                tick_without_bar: ticks.difference(&bar_days).map(|d| d.to_string()).collect(),
                 empty_days,
             });
         }
@@ -306,7 +315,8 @@ fn suspect_of(
 ) -> Option<DataAuditSuspect> {
     use yixin_data::Severity;
     let blocking = quality.issues.iter().any(|i| {
-        i.severity == Severity::Error || (i.severity == Severity::Warning && i.code != "zero_volume")
+        i.severity == Severity::Error
+            || (i.severity == Severity::Warning && i.code != "zero_volume")
     });
     if !blocking {
         return None;
@@ -329,8 +339,16 @@ fn suspect_of(
             .take(5)
             .map(|i| i.detail.clone())
             .collect(),
-        from: bars.iter().map(|b| b.trading_day).min().map(|d| d.to_string()),
-        to: bars.iter().map(|b| b.trading_day).max().map(|d| d.to_string()),
+        from: bars
+            .iter()
+            .map(|b| b.trading_day)
+            .min()
+            .map(|d| d.to_string()),
+        to: bars
+            .iter()
+            .map(|b| b.trading_day)
+            .max()
+            .map(|d| d.to_string()),
     })
 }
 
@@ -467,7 +485,13 @@ mod tests {
         assert!(suspect.codes.contains(&"invalid_ohlc".to_string()));
         assert_eq!(suspect.from.as_deref(), Some("2026-11-12"));
         assert_eq!(suspect.to.as_deref(), Some("2026-11-16"));
-        assert!(report.manifest.as_deref().unwrap().ends_with("suspects.json"));
+        assert!(
+            report
+                .manifest
+                .as_deref()
+                .unwrap()
+                .ends_with("suspects.json")
+        );
         assert!(svc.suspect_manifest_path().is_file(), "旁路清单应落盘");
 
         let row = &report.coverage[0];
@@ -483,12 +507,16 @@ mod tests {
         );
 
         // 就绪度命中可疑区间：降级为 warning 并给出原因。
-        let ready = svc.readiness("rb2601", "1m", Some(day(12)), Some(day(16))).unwrap();
+        let ready = svc
+            .readiness("rb2601", "1m", Some(day(12)), Some(day(16)))
+            .unwrap();
         assert_eq!(ready.level, "warning");
         assert!(ready.messages.iter().any(|m| m.contains("审计")));
 
         // 区间不相交时不提示。
-        let other = svc.readiness("rb2601", "1m", Some(day(19)), Some(day(19))).unwrap();
+        let other = svc
+            .readiness("rb2601", "1m", Some(day(19)), Some(day(19)))
+            .unwrap();
         assert!(!other.messages.iter().any(|m| m.contains("审计")));
     }
 
@@ -497,7 +525,11 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let svc = service(tmp.path());
         let id: InstrumentId = "rb2601".parse().unwrap();
-        let mut bars = vec![bar(&id, day(12), 9), bar(&id, day(12), 10), bar(&id, day(13), 9)];
+        let mut bars = vec![
+            bar(&id, day(12), 9),
+            bar(&id, day(12), 10),
+            bar(&id, day(13), 9),
+        ];
         bars[1].high = Price(2990);
         svc.store().append(&id, "1m", &bars).unwrap();
         svc.audit(None, None).unwrap();
@@ -529,4 +561,3 @@ mod tests {
         assert!(report.coverage.is_empty());
     }
 }
-

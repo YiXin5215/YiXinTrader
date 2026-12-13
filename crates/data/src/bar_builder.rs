@@ -141,10 +141,7 @@ pub struct BarSet {
 impl BarSet {
     /// 由周期集合构造；非日内周期（`tick`/`1d`）被过滤，不参与分钟合成。
     pub fn new(periods: impl IntoIterator<Item = Timeframe>) -> Self {
-        let mut periods: Vec<Timeframe> = periods
-            .into_iter()
-            .filter(|p| p.is_intraday())
-            .collect();
+        let mut periods: Vec<Timeframe> = periods.into_iter().filter(|p| p.is_intraday()).collect();
         periods.sort();
         periods.dedup();
         BarSet {
@@ -323,8 +320,14 @@ mod tests {
 
     #[test]
     fn non_intraday_period_falls_back_to_one_minute() {
-        assert_eq!(BarBuilder::with_period(Timeframe::Tick).period(), Timeframe::M1);
-        assert_eq!(BarBuilder::with_period(Timeframe::D1).period(), Timeframe::M1);
+        assert_eq!(
+            BarBuilder::with_period(Timeframe::Tick).period(),
+            Timeframe::M1
+        );
+        assert_eq!(
+            BarBuilder::with_period(Timeframe::D1).period(),
+            Timeframe::M1
+        );
     }
 
     #[test]
