@@ -33,16 +33,47 @@ pub struct AppState {
     pub(crate) backtest_cancel: Arc<AtomicBool>,
     /// 最近一条行情 tick 的本地接收时刻：系统自检的「最新 tick 距今秒数」。
     pub(crate) last_tick_at: Arc<Mutex<Option<NaiveDateTime>>>,
+    /// 启动配置解析错误：文件缺失回落默认值是设计行为，解析/IO 失败则记在这里。
+    ///
+    /// 回落默认配置后按默认保证金与手续费算账等同于静默错账，因此这个值
+    /// 非空时启动交易会话会被直接拒绝，必须先修正配置文件并重启。
+    config_error: Option<String>,
 }
 
 impl AppState {
     pub fn new(registry: Arc<StrategyFactoryRegistry>) -> Self {
         let paths = AppPaths::discover_for_gui();
         let _ = paths.ensure_dirs();
-        let config = AppConfig::load_or_default(paths.app_config_file()).unwrap_or_default();
-        let calendar = load_calendar(paths.calendar_file()).unwrap_or_default();
-        let specs = InstrumentSpecs::load_or_builtin(paths.config_file("instruments.toml"))
-            .unwrap_or_else(|_| InstrumentSpecs::new());
+        // 文件缺失回落默认/内置表是设计行为；只有解析与 IO 错误才算启动配置错误。
+        let mut config_errors: Vec<String> = Vec::new();
+        let config = match AppConfig::load_or_default(paths.app_config_file()) {
+            Ok(config) => config,
+            Err(e) => {
+                config_errors.push(format!("app.toml 解析失败：{e}"));
+                AppConfig::default()
+            }
+        };
+        let calendar = match load_calendar(paths.calendar_file()) {
+            Ok(calendar) => calendar,
+            Err(e) => {
+                config_errors.push(format!("trading_calendar.toml 解析失败：{e}"));
+                TradingCalendar::default()
+            }
+        };
+        let specs = match InstrumentSpecs::load_or_builtin(paths.config_file("instruments.toml")) {
+            Ok(specs) => specs,
+            Err(e) => {
+                config_errors.push(format!("instruments.toml 解析失败：{e}"));
+                InstrumentSpecs::new()
+            }
+        };
+        let config_error = if config_errors.is_empty() {
+            None
+        } else {
+            let joined = config_errors.join("；");
+            tracing::error!(error = %joined, "启动配置解析失败，已回落默认值，交易会话将被拒绝启动");
+            Some(joined)
+        };
         let specs = Arc::new(specs);
         let hub = Arc::new(DataHub::with_calendar(
             paths.clone(),
@@ -65,11 +96,17 @@ impl AppState {
             counters,
             last_tick_at: Arc::new(Mutex::new(None)),
             backtest_cancel: Arc::new(AtomicBool::new(false)),
+            config_error,
         }
     }
 
     pub fn paths(&self) -> &AppPaths {
         &self.paths
+    }
+
+    /// 启动配置解析错误（无错误时为 `None`）：交易会话启动前必须检查。
+    pub(crate) fn config_error(&self) -> Option<&str> {
+        self.config_error.as_deref()
     }
 
     /// 合约规格：与数据中枢同源，热替换只需写 Hub。
