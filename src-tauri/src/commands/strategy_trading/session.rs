@@ -573,16 +573,17 @@ pub(crate) fn start_ctp_trading(
         // 停止前补一次快照：限频可能吞掉最后几笔流水，停止后前端需要最终状态。
         // 与常规快照一样在锁外发事件，避免前端回调反向取锁。
         let mut final_snapshot = None;
-        if let Ok(mut guard) = trading.lock() {
-            if let Some(service) = guard.as_ref() {
-                // 停前再同步一次，确保最后一笔成交也落盘。
-                let _ = service.sync_gateway();
-                let _ = service.on_event(yixin_core::Event::Stop);
-                service.stop_gateway();
-                final_snapshot = Some(service.snapshot());
-            }
-            *guard = None;
+        // 锁中毒也必须收尾：否则网关不停、槽位不清，界面停在「运行中」且无法再启动。
+        // 与其它会话路径一致，按中毒恢复处理（策略 panic 已由 TradingService 拦截）。
+        let mut guard = trading.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(service) = guard.as_ref() {
+            // 停前再同步一次，确保最后一笔成交也落盘。
+            let _ = service.sync_gateway();
+            let _ = service.on_event(yixin_core::Event::Stop);
+            service.stop_gateway();
+            final_snapshot = Some(service.snapshot());
         }
+        *guard = None;
         if let Some(snapshot) = final_snapshot {
             let _ = app.emit("trading-snapshot", &snapshot);
         }

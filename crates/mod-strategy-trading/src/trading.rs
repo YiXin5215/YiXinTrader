@@ -591,16 +591,21 @@ impl TradingService {
             let reason = "引擎异常（panic），已暂停开仓，请重启交易会话".to_string();
             *self.panic_halt.lock().unwrap_or_else(|e| e.into_inner()) = Some(reason.clone());
             self.lock().set_gateway_halt(Some(reason));
+            // 账本可能只改了一半：立刻用柜台快照对齐资金与持仓，
+            // 避免后续平仓单按不一致的本地账本计算手数。
+            if let Err(e) = self.sync_gateway() {
+                tracing::warn!(error = %e, "引擎 panic 后按柜台快照对齐失败");
+            }
         }
         r
     }
 
     pub fn place(&self, req: OrderRequest) -> AppResult<Option<OrderId>> {
-        Ok(self.lock().place(req)?)
+        guarded("place", || Ok(self.lock().place(req)?))
     }
 
     pub fn cancel(&self, id: OrderId) -> AppResult<()> {
-        Ok(self.lock().cancel(id)?)
+        guarded("cancel", || Ok(self.lock().cancel(id)?))
     }
 
     /// 改价：活动限价单撤单重发（返回新单号），本地条件单直接改触发价。
