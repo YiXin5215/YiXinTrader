@@ -126,7 +126,10 @@ impl BacktestService {
                 "会话回放没有可用 K 线：请先导入主合约数据".into(),
             ));
         }
-        all.sort_by(|a, b| (a.dt, a.instrument.to_string()).cmp(&(b.dt, b.instrument.to_string())));
+        all.sort_by(|a, b| {
+            a.dt.cmp(&b.dt)
+                .then_with(|| a.instrument.cmp(&b.instrument))
+        });
         Ok(all)
     }
 
@@ -146,7 +149,10 @@ impl BacktestService {
         for inst in instruments {
             all.extend(data.bars_for(inst, period, from, to, None)?);
         }
-        all.sort_by(|a, b| (a.dt, a.instrument.to_string()).cmp(&(b.dt, b.instrument.to_string())));
+        all.sort_by(|a, b| {
+            a.dt.cmp(&b.dt)
+                .then_with(|| a.instrument.cmp(&b.instrument))
+        });
         Ok(all)
     }
 
@@ -342,8 +348,11 @@ impl BacktestService {
             }
         }
         // 多合约/多天合并后按 (时间, 合约) 稳定排序并去重。
-        all.sort_by(|a, b| (a.dt, a.instrument.to_string()).cmp(&(b.dt, b.instrument.to_string())));
-        all.dedup_by_key(|t| (t.dt, t.instrument.clone()));
+        all.sort_by(|a, b| {
+            a.dt.cmp(&b.dt)
+                .then_with(|| a.instrument.cmp(&b.instrument))
+        });
+        all.dedup_by(|a, b| a.dt == b.dt && a.instrument == b.instrument);
         Ok(all)
     }
 
