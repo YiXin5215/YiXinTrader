@@ -25,6 +25,17 @@ max_orders_per_day: number,
  */
 max_cancels_per_day: number, 
 /**
+ * 单日「报单 + 撤单」合计笔数上限（监管报备 F-TH-02 口径）；0 关闭。
+ *
+ * 口径：当日通过本地风控、已发往柜台的报单笔数 + 已提交的撤单笔数，
+ * 不含被本地风控拒绝的指令；跨交易日清零。
+ */
+max_requests_per_day: number, 
+/**
+ * 合计笔数预警比例（0~1）；0 关闭。
+ */
+total_warn_pct: number, 
+/**
  * 报单笔数预警比例（0~1，如 0.8 = 用到 80% 时预警）；0 关闭。
  * 预警只提示不拦截，真正的硬约束仍是 `max_orders_per_day`。
  */

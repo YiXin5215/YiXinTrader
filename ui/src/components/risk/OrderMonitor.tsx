@@ -8,14 +8,30 @@ import { Empty } from "../../ui";
  * 达到预警线标黄、达到上限标红，截图即可证明「达到或超过阈值会给予警示」。
  */
 export function OrderMonitor({ stats }: { stats?: RiskStats | null }) {
-  if (!stats || (!stats.day && stats.orders_today === 0 && stats.cancels_today === 0)) {
+  if (
+    !stats ||
+    (!stats.day &&
+      stats.orders_today === 0 &&
+      stats.cancels_today === 0 &&
+      stats.requests_today === 0)
+  ) {
     return <Empty text="会话尚未产生报单，暂无统计（启动会话并下单后自动出现）" />;
   }
 
   const orderLine = warnLine(stats.max_orders_per_day, stats.order_warn_pct);
   const cancelLine = warnLine(stats.max_cancels_per_day, stats.cancel_warn_pct);
+  const totalLine = warnLine(stats.max_requests_per_day, stats.total_warn_pct);
 
   const rows: RowSpec[] = [
+    {
+      label: "合计",
+      today: stats.requests_today,
+      lastMin: stats.orders_last_min + stats.cancels_last_min,
+      lastHour: stats.orders_last_hour + stats.cancels_last_hour,
+      limit: stats.max_requests_per_day,
+      warnAt: totalLine,
+      last: laterOf(stats.last_order_ts, stats.last_cancel_ts),
+    },
     {
       label: "报单",
       today: stats.orders_today,
@@ -115,9 +131,34 @@ export function OrderMonitor({ stats }: { stats?: RiskStats | null }) {
           </tbody>
         </table>
       </div>
+      {stats.by_instrument.length > 0 && (
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">合约</th>
+                <th scope="col">报单</th>
+                <th scope="col">撤单</th>
+                <th scope="col">合计</th>
+              </tr>
+            </thead>
+            <tbody>
+              {stats.by_instrument.map((item) => (
+                <tr key={item.instrument}>
+                  <td className="mono">{item.instrument}</td>
+                  <td className="mono">{item.orders_today}</td>
+                  <td className="mono">{item.cancels_today}</td>
+                  <td className="mono">{item.orders_today + item.cancels_today}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
       <p className="muted small">
         日报单上限 {stats.max_orders_per_day || "不限"} 笔（预警线 {orderLine ?? "-"}）· 日撤单上限{" "}
-        {stats.max_cancels_per_day || "不限"} 笔（预警线 {cancelLine ?? "-"}）· 重复判定窗口{" "}
+        {stats.max_cancels_per_day || "不限"} 笔（预警线 {cancelLine ?? "-"}）· 日合计上限{" "}
+        {stats.max_requests_per_day || "不限"} 笔（预警线 {totalLine ?? "-"}）· 重复判定窗口{" "}
         {stats.dup_window_secs > 0 ? `${stats.dup_window_secs} 秒` : "已关闭"} · 统计交易日{" "}
         {stats.day ?? "未开盘"}。计数口径与本地限流、柜台频控同源，跨交易日自动清零。
       </p>
@@ -146,4 +187,11 @@ function warnLine(limit: number, pct: number): number | null {
 function clockOf(ts: string | null | undefined): string {
   if (!ts) return "-";
   return /(\d{2}:\d{2}:\d{2})/.exec(ts)?.[1] ?? ts;
+}
+
+/** 两个 `YYYY-MM-DDTHH:MM:SS` 串可直接字典序比较，取较晚的一个。 */
+function laterOf(a: string | null, b: string | null): string | null {
+  if (!a) return b;
+  if (!b) return a;
+  return a >= b ? a : b;
 }

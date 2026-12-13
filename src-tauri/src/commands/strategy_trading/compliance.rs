@@ -71,6 +71,58 @@ pub(crate) fn order_journal(
     Ok(tail(events, limit))
 }
 
+/// 导出某账户某交易日的成交明细 CSV（写到 `output/`），返回文件路径。
+#[tauri::command]
+pub(crate) fn trade_journal_export(
+    state: State<'_, AppState>,
+    account: String,
+    day: String,
+) -> Result<String, String> {
+    let dir = account_dir_of(&state, &account)?;
+    let day = parse_day(&day)?;
+    let specs = state.specs();
+    let path = yixin_mod_strategy_trading::TradeJournal::export_day_csv(
+        &dir,
+        day,
+        account.trim(),
+        &state.paths.output_dir(),
+        |instrument| {
+            instrument
+                .parse::<yixin_core::InstrumentId>()
+                .map(|id| specs.tick_size(&id))
+                .unwrap_or(1.0)
+        },
+    )
+    .map_err(err)?;
+    Ok(path.display().to_string())
+}
+
+/// 导出某账户某交易日的委托事件 CSV（写到 `output/`），返回文件路径。
+#[tauri::command]
+pub(crate) fn order_journal_export(
+    state: State<'_, AppState>,
+    account: String,
+    day: String,
+) -> Result<String, String> {
+    let dir = account_dir_of(&state, &account)?.join("journal");
+    let day = parse_day(&day)?;
+    let specs = state.specs();
+    let path = yixin_mod_strategy_trading::OrderJournal::export_day_csv(
+        &dir,
+        day,
+        account.trim(),
+        &state.paths.output_dir(),
+        |instrument| {
+            instrument
+                .parse::<yixin_core::InstrumentId>()
+                .map(|id| specs.tick_size(&id))
+                .unwrap_or(1.0)
+        },
+    )
+    .map_err(err)?;
+    Ok(path.display().to_string())
+}
+
 /* --------------------- 合规日志（只读查询与导出） --------------------- */
 
 /// 合规日志根目录：`logs/compliance/`。

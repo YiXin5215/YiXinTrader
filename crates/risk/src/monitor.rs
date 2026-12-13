@@ -34,6 +34,8 @@ pub enum AlertCode {
     OrderCountWarning,
     /// 当日撤单笔数达到预警线。
     CancelCountWarning,
+    /// 当日「报单 + 撤单」合计笔数达到预警线。
+    TotalCountWarning,
     /// 窗口内出现完全相同的报单/撤单指令（重复报单监测）。
     DuplicateOrderWarning,
     /// 单板块保证金占比过高（风险未分散）。

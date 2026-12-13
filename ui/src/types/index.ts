@@ -46,6 +46,7 @@ export * from "./HealthCheck";
 export * from "./HealthLevel";
 export * from "./InstrumentAttribution";
 export * from "./InstrumentSpec";
+export * from "./InstrumentStats";
 export * from "./JournalArchive";
 export * from "./LiveSnapshot";
 export * from "./LogEntry";

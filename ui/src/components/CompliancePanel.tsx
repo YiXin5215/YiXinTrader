@@ -14,6 +14,15 @@ const KIND_TEXT: Record<string, string> = {
   conn_event: "连接事件",
   batch_cancel: "批量撤单",
   duplicate_order: "重复指令",
+  config_change: "阈值变更",
+  stats_snapshot: "统计快照",
+};
+
+/** 记录来源：区分本地风控、柜台回报与应用自身操作。 */
+const SOURCE_TEXT: Record<string, string> = {
+  local_risk: "本地风控",
+  ctp: "柜台",
+  app: "应用",
 };
 
 /**
@@ -153,6 +162,7 @@ export function CompliancePanel() {
               <tr>
                 <th scope="col">时间</th>
                 <th scope="col">类型</th>
+                <th scope="col">来源</th>
                 <th scope="col">合约</th>
                 <th scope="col">代码</th>
                 <th scope="col">说明</th>
@@ -163,6 +173,9 @@ export function CompliancePanel() {
                 <tr key={`${r.ts}-${r.kind}-${i}`}>
                   <td className="mono">{stamp(r.ts)}</td>
                   <td>{KIND_TEXT[r.kind] ?? r.kind}</td>
+                  <td className="muted">
+                    {r.source ? (SOURCE_TEXT[r.source] ?? r.source) : "-"}
+                  </td>
                   <td className="mono">{r.instrument ?? "-"}</td>
                   <td className="mono muted">{r.code ?? "-"}</td>
                   <td className="muted">{r.message}</td>

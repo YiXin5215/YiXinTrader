@@ -82,6 +82,8 @@ fn shared_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + 
         journal_index,
         order_journal,
         trade_journal,
+        order_journal_export,
+        trade_journal_export,
         compliance_index,
         compliance_day,
         compliance_export,

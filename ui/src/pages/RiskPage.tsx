@@ -53,17 +53,18 @@ export default function RiskPage({
         <div>
           <h1>风控</h1>
           <p>
-            实时风险指标、交易监测、风险度量与组合希腊字母、告警流水与连接监测。
+            实时风险仪表与熔断、报撤单监测、风险度量（VaR 与组合希腊字母）、告警流水与柜台连接监测。
             指标与熔断判据同源（引擎账本），阈值在设置页的 [risk] / [monitor] 段调整；资金与净值归因在账户页。
           </p>
         </div>
-        <div className="row gap">
-          <span className={`tag ${running ? "ok" : ""}`}>
-            {running ? "运行中" : "未运行"}
+        <div className="page-badges">
+          <span className={`tag ${running ? "ok" : ""}`}>{running ? "运行中" : "未运行"}</span>
+          <span className={`tag ${snap?.halted ? "bad" : "ok"}`}>
+            {snap?.halted ? "熔断中" : "风控正常"}
           </span>
-          {snap?.halted && (
-            <span className="tag down" title={snap.halt_reason ?? ""}>
-              熔断{snap.halt_reason ? `·${snap.halt_reason}` : ""}
+          {alerts.length > 0 && (
+            <span className={`tag ${criticalCount > 0 ? "bad" : "warn"}`}>
+              告警 {alerts.length}
             </span>
           )}
           <span className="tag" title="行情与交易统一使用右上角行情源">
@@ -73,6 +74,37 @@ export default function RiskPage({
       </div>
 
       {error && <ErrorBanner message={error} onClose={() => setError("")} />}
+
+      {/* 风险态势：页首直接回答「现在能不能开仓」，熔断时整条转红并给出原因。 */}
+      <div
+        className={`risk-status ${snap?.halted ? "halted" : ""}`}
+        role="status"
+        aria-live="polite"
+      >
+        <span className="risk-status-dot" aria-hidden="true" />
+        <div className="risk-status-text">
+          <strong>{snap?.halted ? "风控熔断中" : "风控正常"}</strong>
+          <span>
+            {snap?.halted
+              ? snap.halt_reason || "开仓已暂停，平仓仍放行"
+              : running
+                ? "未触发熔断，开仓放行"
+                : "会话未运行，以下为最后一次快照"}
+          </span>
+        </div>
+        <div className="risk-status-meta">
+          <span>
+            告警 <b>{alerts.length}</b>
+          </span>
+          <span>
+            危险 <b className={criticalCount > 0 ? "crit" : ""}>{criticalCount}</b>
+          </span>
+          <span>
+            监控{" "}
+            <b>{config?.monitor ? (config.monitor.enabled ? "开启" : "关闭") : "-"}</b>
+          </span>
+        </div>
+      </div>
 
       <div className="trading-tabsbar">
         <Tabs
@@ -93,6 +125,23 @@ export default function RiskPage({
       <div className="trading-zone-panel" hidden={zone !== "risk"}>
         <Card
           dense
+          title="实时风险指标"
+          subtitle="与熔断判据同源：分子分母均取引擎账本，阈值来自 app.toml 的 [monitor] / [risk]"
+          actions={
+            <span className="tag" title="保证金占用率 / 日内亏损进度 / 总名义敞口 / 品种集中度">
+              四项判据
+            </span>
+          }
+        >
+          <RiskMeters
+            ledger={snap}
+            monitor={config?.monitor ?? null}
+            risk={config?.risk ?? null}
+            instruments={instruments}
+          />
+        </Card>
+        <Card
+          dense
           title="交易监测"
           subtitle={
             snap?.risk_stats
@@ -101,20 +150,6 @@ export default function RiskPage({
           }
         >
           <OrderMonitor stats={snap?.risk_stats} />
-        </Card>
-        <Card
-          dense
-          title="实时风险指标"
-          subtitle="与熔断判据同源：分子分母均取引擎账本，阈值来自 app.toml 的 [monitor] / [risk]"
-        >
-          <RiskMeters
-            ledger={snap}
-            monitor={config?.monitor ?? null}
-            risk={config?.risk ?? null}
-            instruments={instruments}
-            halted={Boolean(snap?.halted)}
-            haltReason={snap?.halt_reason}
-          />
         </Card>
         <Card
           dense
@@ -193,10 +228,7 @@ export default function RiskPage({
             </div>
           )}
         </Card>
-      </div>
-
-      {isCtp && (
-        <div className="trading-zone-panel" hidden={zone !== "risk"}>
+        {isCtp && (
           <Card
             dense
             title="连接监测"
@@ -208,8 +240,8 @@ export default function RiskPage({
           >
             <ConnTimeline events={gateway?.health?.events} />
           </Card>
-        </div>
-      )}
+        )}
+      </div>
 
       <div className="trading-zone-panel" hidden={zone !== "alerts"}>
         <Card

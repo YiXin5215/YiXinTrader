@@ -8,6 +8,8 @@ pub enum RiskRejectCode {
     DailyLossLimit,
     OrderRateLimit,
     CancelRateLimit,
+    /// 单日「报单 + 撤单」合计笔数超过上限。
+    DailyRequestLimit,
     PriceDeviation,
     OutOfSession,
     InsufficientFunds,

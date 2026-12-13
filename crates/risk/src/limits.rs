@@ -8,12 +8,19 @@ pub const DEFAULT_WARN_PCT: f64 = 0.8;
 /// 重复报单判定窗口默认值（秒）；0 关闭重复报单监测。
 pub const DEFAULT_DUP_WINDOW_SECS: u32 = 60;
 
+/// 单日「报单 + 撤单」合计笔数默认上限（= 报单 2000 + 撤单 500）。
+pub const DEFAULT_MAX_REQUESTS_PER_DAY: u32 = 2_500;
+
 fn default_warn_pct() -> f64 {
     DEFAULT_WARN_PCT
 }
 
 fn default_dup_window_secs() -> u32 {
     DEFAULT_DUP_WINDOW_SECS
+}
+
+fn default_max_requests_per_day() -> u32 {
+    DEFAULT_MAX_REQUESTS_PER_DAY
 }
 
 /// 风控阈值（全部可在 `config/risk.toml` 覆盖）。
@@ -29,6 +36,15 @@ pub struct RiskLimits {
     pub max_orders_per_day: u32,
     /// 单日最大撤单笔数（防止高频撤单被交易所处罚）。
     pub max_cancels_per_day: u32,
+    /// 单日「报单 + 撤单」合计笔数上限（监管报备 F-TH-02 口径）；0 关闭。
+    ///
+    /// 口径：当日通过本地风控、已发往柜台的报单笔数 + 已提交的撤单笔数，
+    /// 不含被本地风控拒绝的指令；跨交易日清零。
+    #[serde(default = "default_max_requests_per_day")]
+    pub max_requests_per_day: u32,
+    /// 合计笔数预警比例（0~1）；0 关闭。
+    #[serde(default = "default_warn_pct")]
+    pub total_warn_pct: f64,
     /// 报单笔数预警比例（0~1，如 0.8 = 用到 80% 时预警）；0 关闭。
     /// 预警只提示不拦截，真正的硬约束仍是 `max_orders_per_day`。
     #[serde(default = "default_warn_pct")]
@@ -61,6 +77,8 @@ impl Default for RiskLimits {
             max_daily_loss: 50_000.0,
             max_orders_per_day: 2_000,
             max_cancels_per_day: 500,
+            max_requests_per_day: DEFAULT_MAX_REQUESTS_PER_DAY,
+            total_warn_pct: DEFAULT_WARN_PCT,
             order_warn_pct: DEFAULT_WARN_PCT,
             cancel_warn_pct: DEFAULT_WARN_PCT,
             dup_window_secs: DEFAULT_DUP_WINDOW_SECS,

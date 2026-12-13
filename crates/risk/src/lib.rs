@@ -17,5 +17,5 @@ pub use monitor::{
     RiskMonitor,
 };
 pub use reject::{RiskAuditEntry, RiskReject, RiskRejectCode};
-pub use stats::RiskStats;
+pub use stats::{InstrumentStats, RiskStats};
 pub use var::{PortfolioVar, VarLeg, portfolio_var};

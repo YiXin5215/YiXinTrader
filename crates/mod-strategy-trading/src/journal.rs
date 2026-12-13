@@ -13,6 +13,19 @@ use yixin_core::Trade;
 
 use yixin_app::error::AppResult;
 
+/// 把 tick 数换算成人类可读价格并去掉多余的 0（导出 CSV 用）。
+pub(crate) fn format_ticks(ticks: f64, tick_size: f64) -> String {
+    let value = ticks * tick_size;
+    let mut text = format!("{value:.4}");
+    while text.contains('.') && text.ends_with('0') {
+        text.pop();
+    }
+    if text.ends_with('.') {
+        text.pop();
+    }
+    text
+}
+
 /// 读一份 JSONL：损坏行跳过，一行写入不完整不应让整天归档不可读。
 ///
 /// 委托流水（`order_journal`）与成交流水共用：两者都是「一行一条记录」的追加文件。
@@ -68,6 +81,14 @@ pub(crate) fn append_jsonl(path: &Path, line: &str) -> AppResult<()> {
     Ok(())
 }
 
+/// 先写 `.tmp` 再改名：导出中断不会留下半个 CSV 被当成证据。
+pub(crate) fn write_csv_atomic(path: &Path, text: &str) -> AppResult<()> {
+    let tmp = path.with_extension("csv.tmp");
+    std::fs::write(&tmp, text)?;
+    std::fs::rename(&tmp, path)?;
+    Ok(())
+}
+
 pub struct TradeJournal {
     dir: PathBuf,
     /// 当前去重集合对应的交易日；跨日时重新加载文件。
@@ -119,6 +140,52 @@ impl TradeJournal {
     /// 目录下已落盘的交易日（倒序）。
     pub fn days(dir: &Path) -> AppResult<Vec<NaiveDate>> {
         jsonl_days(dir)
+    }
+
+    /// 导出某交易日的成交明细为 CSV（带 UTF-8 BOM，Excel 可直接打开），
+    /// 写到 `out_dir` 并返回文件路径。
+    ///
+    /// `tick_of` 把合约代码换算成最小变动价位：落盘价是 tick 整数，
+    /// 导出成人类可读价格需要它；查不到时按 1.0 处理，不阻塞导出。
+    pub fn export_day_csv(
+        dir: &Path,
+        day: NaiveDate,
+        account: &str,
+        out_dir: &Path,
+        tick_of: impl Fn(&str) -> f64,
+    ) -> AppResult<PathBuf> {
+        let trades = Self::read_day(dir, day)?;
+        std::fs::create_dir_all(out_dir)?;
+        let path = out_dir.join(format!("trades-{account}-{}.csv", day.format("%Y%m%d")));
+        let mut text = String::from('\u{feff}');
+        text.push_str(
+            "成交时间,账户,合约,方向,开平,成交价,数量,手续费,已实现盈亏,委托号,成交号,组合\n",
+        );
+        for t in &trades {
+            let instrument = t.instrument.to_string();
+            let columns = [
+                t.ts.format("%Y-%m-%d %H:%M:%S%.3f").to_string(),
+                account.to_string(),
+                instrument.clone(),
+                t.direction.as_str().to_string(),
+                t.offset.as_str().to_string(),
+                format_ticks(t.price.ticks() as f64, tick_of(&instrument)),
+                t.qty.to_string(),
+                t.commission.to_string(),
+                t.realized_pnl.to_string(),
+                t.order_id.to_string(),
+                t.id.clone(),
+                t.combo.clone().unwrap_or_default(),
+            ];
+            let line: Vec<String> = columns
+                .iter()
+                .map(|c| crate::compliance::csv_escape(c))
+                .collect();
+            text.push_str(&line.join(","));
+            text.push('\n');
+        }
+        write_csv_atomic(&path, &text)?;
+        Ok(path)
     }
 
     fn load_ids(dir: &Path, day: NaiveDate) -> AppResult<HashSet<String>> {

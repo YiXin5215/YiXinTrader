@@ -40,6 +40,10 @@ pub enum ComplianceKind {
     BatchCancel,
     /// 重复报单/重复撤单命中。
     DuplicateOrder,
+    /// 风控阈值/配置变更（留痕，F-TH-01）。
+    ConfigChange,
+    /// 报撤单笔数统计快照（周期性留痕，F-LG-03）。
+    StatsSnapshot,
 }
 
 impl ComplianceKind {
@@ -55,6 +59,8 @@ impl ComplianceKind {
             ComplianceKind::ConnEvent => "conn_event",
             ComplianceKind::BatchCancel => "batch_cancel",
             ComplianceKind::DuplicateOrder => "duplicate_order",
+            ComplianceKind::ConfigChange => "config_change",
+            ComplianceKind::StatsSnapshot => "stats_snapshot",
         }
     }
 }
@@ -74,7 +80,48 @@ pub struct ComplianceEntry {
     /// 结构化代码：本地为 `RiskRejectCode`，柜台为 CTP `error_id`。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
+    /// 错误/事件来源：`local_risk`（本地风控）、`ctp`（柜台/交易所回报）、
+    /// `app`（配置变更）。老日志没有该字段，读取时为 `None`。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
     pub message: String,
+}
+
+/// 把 CTP 的 `"{error_id}: {msg}"` 拆成 (错误码, 错误原文)。
+///
+/// 只在前缀是纯数字时认作错误码，避免把普通文本误判为代码。
+pub fn split_ctp_error(message: &str) -> (Option<String>, String) {
+    if let Some((head, tail)) = message.split_once(':') {
+        let head = head.trim();
+        if !head.is_empty() && head.len() <= 8 && head.chars().all(|c| c.is_ascii_digit()) {
+            return (Some(head.to_string()), tail.trim_start().to_string());
+        }
+    }
+    (None, message.to_string())
+}
+
+/// 记录一条配置/阈值变更到 `<root>/system/<YYYYMMDD>.jsonl`。
+///
+/// 独立于交易会话：设置页保存配置时即可留痕，无需等到下一次报单。
+pub fn record_config_change(
+    root: &Path,
+    message: impl Into<String>,
+    ts: NaiveDateTime,
+) -> AppResult<PathBuf> {
+    let dir = root.join("system");
+    let path = jsonl_day_path(&dir, ts.date());
+    let entry = ComplianceEntry {
+        ts,
+        kind: ComplianceKind::ConfigChange,
+        account: None,
+        mode: "app".into(),
+        instrument: None,
+        code: None,
+        source: Some("app".into()),
+        message: message.into(),
+    };
+    append_jsonl(&path, &serde_json::to_string(&entry)?)?;
+    Ok(path)
 }
 
 /// 合规日志写入器：按事件时间切日文件，只追加。
@@ -167,7 +214,7 @@ pub fn export_csv(
         day.format("%Y%m%d")
     ));
     let mut text = String::from('\u{feff}');
-    text.push_str("时间,类型,账户,模式,合约,代码,说明\n");
+    text.push_str("时间,类型,账户,模式,合约,代码,来源,说明\n");
     for entry in &entries {
         let columns = [
             entry.ts.format("%Y-%m-%d %H:%M:%S%.3f").to_string(),
@@ -176,6 +223,7 @@ pub fn export_csv(
             entry.mode.clone(),
             entry.instrument.clone().unwrap_or_default(),
             entry.code.clone().unwrap_or_default(),
+            entry.source.clone().unwrap_or_default(),
             entry.message.clone(),
         ];
         let line: Vec<String> = columns.iter().map(|c| csv_escape(c)).collect();
@@ -189,7 +237,7 @@ pub fn export_csv(
 }
 
 /// CSV 转义：含逗号/引号/换行时整体加引号，内部引号双写。
-fn csv_escape(value: &str) -> String {
+pub(crate) fn csv_escape(value: &str) -> String {
     if value.contains([',', '"', '\n', '\r']) {
         format!("\"{}\"", value.replace('"', "\"\""))
     } else {
@@ -209,8 +257,22 @@ mod tests {
             mode: "ctp".into(),
             instrument: Some("SHFE.rb2601".into()),
             code: Some("order_too_large".into()),
+            source: Some("local_risk".into()),
             message: "单笔 120 手超过上限 100".into(),
         }
+    }
+
+    #[test]
+    fn splits_ctp_error_code_and_text() {
+        assert_eq!(
+            split_ctp_error("50: 资金不足"),
+            (Some("50".into()), "资金不足".into())
+        );
+        assert_eq!(
+            split_ctp_error("(无错误码) 普通文本"),
+            (None, "(无错误码) 普通文本".into())
+        );
+        assert_eq!(split_ctp_error("abc: x"), (None, "abc: x".into()));
     }
 
     #[test]
@@ -268,7 +330,7 @@ mod tests {
         let csv = export_csv(&root, account, day, &dir.path().join("output")).unwrap();
         let text = std::fs::read_to_string(&csv).unwrap();
         assert!(text.starts_with('\u{feff}'), "CSV 需带 BOM，Excel 才不乱码");
-        assert!(text.contains("时间,类型,账户,模式,合约,代码,说明"));
+        assert!(text.contains("时间,类型,账户,模式,合约,代码,来源,说明"));
         assert!(text.contains("risk_reject"), "{text}");
         assert!(
             text.contains("\"断开, reason=4097\""),
