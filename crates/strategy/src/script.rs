@@ -1095,7 +1095,8 @@ fn register_order_fns(engine: &mut Engine) {
         ids.len() as i64
     });
     engine.register_fn("orders", |ctx: &mut ScriptCtx| -> Array {
-        ctx.0.active_orders()
+        ctx.0
+            .active_orders()
             .iter()
             .map(|order| Dynamic::from(order_view_to_map(ctx, order)))
             .collect()
@@ -1408,9 +1409,18 @@ fn tick_to_map(tick: &Tick, tick_size: f64) -> Map {
     m.insert("bid1".into(), price_dynamic(tick.bid1, tick_size));
     m.insert("ask1".into(), price_dynamic(tick.ask1, tick_size));
     m.insert("limit_up".into(), price_dynamic(tick.limit_up, tick_size));
-    m.insert("limit_down".into(), price_dynamic(tick.limit_down, tick_size));
-    m.insert("bids".into(), Dynamic::from(depth_array(&tick.bids, tick_size)));
-    m.insert("asks".into(), Dynamic::from(depth_array(&tick.asks, tick_size)));
+    m.insert(
+        "limit_down".into(),
+        price_dynamic(tick.limit_down, tick_size),
+    );
+    m.insert(
+        "bids".into(),
+        Dynamic::from(depth_array(&tick.bids, tick_size)),
+    );
+    m.insert(
+        "asks".into(),
+        Dynamic::from(depth_array(&tick.asks, tick_size)),
+    );
     m
 }
 
@@ -2116,12 +2126,7 @@ fn on_trade(ctx, t) {
         let mut ctx = StrategyCtx::new();
         let bar = make_bar(3000.0);
         ctx.begin_bar(&bar, &[], Account::new(Money::from_yuan(100_000.0)));
-        ctx.set_active_orders(vec![make_order_view(
-            7,
-            2,
-            1,
-            OrderStatus::PartiallyFilled,
-        )]);
+        ctx.set_active_orders(vec![make_order_view(7, 2, 1, OrderStatus::PartiallyFilled)]);
 
         let update = OrderUpdate {
             order_id: 7,
@@ -2196,7 +2201,10 @@ fn on_bar(ctx, bar) {
         assert_eq!(vars["cancel_ok"], "true");
         assert_eq!(vars["cancel_bad"], "false", "不存在的委托撤单应返回 false");
         assert_eq!(vars["missing_is_unit"], "true");
-        assert_eq!(vars["cancel_all_n"], "2", "第一笔已登记过，仍按全部在途计数");
+        assert_eq!(
+            vars["cancel_all_n"], "2",
+            "第一笔已登记过，仍按全部在途计数"
+        );
         let mut cancels = ctx.drain_cancels();
         cancels.sort();
         assert_eq!(cancels, vec![7, 8]);

@@ -180,7 +180,12 @@ fn legs(trades: &[Trade], bar_seconds: i64) -> Vec<TradeLeg> {
     let mut agg: HashMap<(InstrumentId, Direction, Offset, i64), TradeLeg> = HashMap::new();
     for t in trades {
         let bar = floor_to_seconds(t.ts, bar_seconds);
-        let key = (t.instrument.clone(), t.direction, t.offset, bar.and_utc().timestamp());
+        let key = (
+            t.instrument.clone(),
+            t.direction,
+            t.offset,
+            bar.and_utc().timestamp(),
+        );
         let qty = t.qty.max(0);
         let tick = t.price.ticks() as f64;
         match agg.get_mut(&key) {
@@ -254,8 +259,20 @@ mod tests {
 
     fn base() -> Vec<Trade> {
         vec![
-            trade("2026-11-13 09:00:00", Direction::Buy, Offset::Open, 1, 30000),
-            trade("2026-11-13 09:03:00", Direction::Sell, Offset::Close, 1, 30050),
+            trade(
+                "2026-11-13 09:00:00",
+                Direction::Buy,
+                Offset::Open,
+                1,
+                30000,
+            ),
+            trade(
+                "2026-11-13 09:03:00",
+                Direction::Sell,
+                Offset::Close,
+                1,
+                30050,
+            ),
         ]
     }
 
@@ -282,8 +299,20 @@ mod tests {
             30000,
         )];
         let native = vec![
-            trade("2026-11-13 09:00:00", Direction::Buy, Offset::Open, 2, 30000),
-            trade("2026-11-13 09:00:30", Direction::Buy, Offset::Open, 3, 30000),
+            trade(
+                "2026-11-13 09:00:00",
+                Direction::Buy,
+                Offset::Open,
+                2,
+                30000,
+            ),
+            trade(
+                "2026-11-13 09:00:30",
+                Direction::Buy,
+                Offset::Open,
+                3,
+                30000,
+            ),
         ];
         let report = compare_trades(&script, &native, opts());
         assert!(report.equivalent(), "{:?}", report.mismatches);
@@ -317,7 +346,11 @@ mod tests {
         wrong[0].direction = Direction::Sell;
         let report = compare_trades(&base(), &wrong, opts());
         assert!(!report.equivalent());
-        let reasons: Vec<_> = report.mismatches.iter().map(|m| m.reason.as_str()).collect();
+        let reasons: Vec<_> = report
+            .mismatches
+            .iter()
+            .map(|m| m.reason.as_str())
+            .collect();
         assert!(reasons.contains(&"脚本有成交、原生没有"), "{reasons:?}");
         assert!(reasons.contains(&"原生有成交、脚本没有"), "{reasons:?}");
     }

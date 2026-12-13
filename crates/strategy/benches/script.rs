@@ -38,7 +38,8 @@ fn bars() -> Vec<Bar> {
     for (i, sym) in INSTRUMENTS.iter().enumerate() {
         let id: InstrumentId = sym.parse().unwrap();
         for k in 0..BARS_PER_INSTRUMENT {
-            let dt: NaiveDateTime = day.and_hms_opt(9, 0, 0).unwrap() + chrono::Duration::minutes(k as i64);
+            let dt: NaiveDateTime =
+                day.and_hms_opt(9, 0, 0).unwrap() + chrono::Duration::minutes(k as i64);
             // 略带波动的价格，避免指标恒等导致分支恒定。
             let drift = ((k as i64 * 7 + i as i64 * 13) % 40) - 20;
             let px = Price(3000 + i as i64 * 500 + drift);
@@ -91,9 +92,7 @@ fn ticks() -> Vec<Tick> {
 
 fn strategies() -> Vec<ScriptStrategy> {
     (0..INSTANCES)
-        .map(|i| {
-            ScriptStrategy::new(format!("bench-{i}"), SCRIPT, params()).expect("脚本编译成功")
-        })
+        .map(|i| ScriptStrategy::new(format!("bench-{i}"), SCRIPT, params()).expect("脚本编译成功"))
         .collect()
 }
 

@@ -247,12 +247,7 @@ impl StrategyCtx {
     }
 
     /// 把一根细周期序列点并入聚合序列：同桶内更新高低收与成交量，跨桶时新开一根。
-    fn merge_point(
-        agg: &mut VecDeque<SeriesPoint>,
-        p: SeriesPoint,
-        minutes: i64,
-        max: usize,
-    ) {
+    fn merge_point(agg: &mut VecDeque<SeriesPoint>, p: SeriesPoint, minutes: i64, max: usize) {
         let bucket = yixin_core::timeframe::floor_to_minutes(p.dt, minutes);
         if let Some(last) = agg.back_mut() {
             if last.dt == bucket {

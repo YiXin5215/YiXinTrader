@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use yixin_core::{
     Account, Bar, Direction, Event, InstrumentId, Money, Offset, Order, OrderId, OrderRequest,
     OrderRouter, OrderStatus, OrderType, OrderUpdate, Position, Price, Side, SpecSource, Tick,
-    Trade, TradingCalendar, Timeframe, black76_greeks, implied_volatility, years_to_expiry,
+    Timeframe, Trade, TradingCalendar, black76_greeks, implied_volatility, years_to_expiry,
 };
 use yixin_risk::{
     MonitorInput, MonitorLimits, RiskAlert, RiskContext, RiskEngine, RiskLimits, RiskMonitor,
@@ -292,10 +292,7 @@ impl StrategySlot {
     ///
     /// 多实例共享一个会话时，把 A 合约的 bar 发给 B 合约的实例会让 B 用错价格
     /// 定价、错合约下单；这里在入口处过滤，策略侧无需自己判断。
-    pub fn with_instruments(
-        mut self,
-        instruments: impl IntoIterator<Item = InstrumentId>,
-    ) -> Self {
+    pub fn with_instruments(mut self, instruments: impl IntoIterator<Item = InstrumentId>) -> Self {
         self.instruments = instruments.into_iter().collect();
         self
     }

@@ -210,7 +210,7 @@ impl BacktestService {
             let ticks = self.load_ticks(req)?;
             let strategy = self.build_strategy(req, &HashMap::new())?;
             let engine = BacktestEngine::new(self.build_config(req), self.specs.clone(), strategy)
-            .with_bar_period(&req.period);
+                .with_bar_period(&req.period);
             return Ok(engine.run_ticks(&ticks, bar_seconds_of(&req.period), Some(progress))?);
         }
         self.preflight(req)?;
@@ -431,7 +431,8 @@ impl BacktestService {
         path: Option<PathBuf>,
     ) -> AppResult<PathBuf> {
         let result = self.run(req)?;
-        let meta = self.report_meta(req, &req.params)?;        let path = path.unwrap_or_else(|| {
+        let meta = self.report_meta(req, &req.params)?;
+        let path = path.unwrap_or_else(|| {
             let safe = req.instrument.replace('.', "_");
             self.paths.output_dir().join(format!(
                 "report_{safe}_{}.html",

@@ -28,9 +28,7 @@ pub use algos::{
     pov_slice_qty, twap_slice_qty,
 };
 pub use backtest::BacktestEngine;
-pub use compare::{
-    CompareOptions, CompareReport, Mismatch, TradeLeg, compare_trades,
-};
+pub use compare::{CompareOptions, CompareReport, Mismatch, TradeLeg, compare_trades};
 pub use config::{
     BacktestConfig, BacktestResult, DailyEquity, EquityPoint, LogEntry, Progress, RiskRejectRecord,
 };

@@ -19,7 +19,9 @@ use chrono::{NaiveDate, NaiveDateTime};
 use serde::{Deserialize, Serialize};
 use yixin_core::{Order, OrderStatus};
 
-use crate::journal::{append_jsonl, format_ticks, jsonl_day_path, jsonl_days, read_jsonl, write_csv_atomic};
+use crate::journal::{
+    append_jsonl, format_ticks, jsonl_day_path, jsonl_days, read_jsonl, write_csv_atomic,
+};
 use yixin_app::error::AppResult;
 
 /// 一行委托流水。

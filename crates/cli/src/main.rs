@@ -1032,7 +1032,10 @@ fn cmd_data(ctx: &Ctx, action: Option<DataCommand>) -> Result<()> {
                 let report = svc.audit_clean(!yes)?;
                 print_json(&report)?;
                 if report.dry_run {
-                    println!("预览模式：确认上面 {} 个数据集共 {} 根 K 线后将删除，加 --yes 才会真正执行", report.datasets, report.bars_removed);
+                    println!(
+                        "预览模式：确认上面 {} 个数据集共 {} 根 K 线后将删除，加 --yes 才会真正执行",
+                        report.datasets, report.bars_removed
+                    );
                 }
                 return Ok(());
             }

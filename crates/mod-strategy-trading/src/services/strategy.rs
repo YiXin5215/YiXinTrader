@@ -87,7 +87,11 @@ impl StrategyService {
         self.snapshot(name, source)
     }
 
-    pub fn load(&self, name: &str, params: HashMap<String, ParamValue>) -> AppResult<ScriptStrategy> {
+    pub fn load(
+        &self,
+        name: &str,
+        params: HashMap<String, ParamValue>,
+    ) -> AppResult<ScriptStrategy> {
         let source = self.source(name)?;
         Ok(ScriptStrategy::new(name, source, params)?)
     }

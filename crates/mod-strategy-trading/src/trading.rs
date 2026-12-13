@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 use chrono::NaiveDate;
 use crossbeam_channel::Receiver;
 use yixin_core::{
-    Bar, Event, InstrumentId, OrderId, OrderRequest, OrderRouter, OrderStatus,
-    Position, Side, Tick, Trade, TradingCalendar,
+    Bar, Event, InstrumentId, OrderId, OrderRequest, OrderRouter, OrderStatus, Position, Side,
+    Tick, Trade, TradingCalendar,
 };
 use yixin_data::InstrumentSpecs;
 use yixin_engine::{
