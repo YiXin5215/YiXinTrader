@@ -2,10 +2,12 @@
 
 /**
  * 实时风控监控阈值（全部可在 `config/app.toml` 的 `[monitor]` 段覆盖）。
+ *
+ * `deny_unknown_fields`：拼错的键必须报错，不能静默沿用默认值。
  */
 export type MonitorLimits = { 
 /**
- * 总开关；关闭后不产生任何告警，也不触发停止开仓。
+ * 总开关；关闭后不产生任何告警，也不触发暂停新报单。
  */
 enabled: boolean, 
 /**
@@ -13,7 +15,7 @@ enabled: boolean,
  */
 margin_usage_warn_pct: number, 
 /**
- * 保证金占用率危险阈值；触发后停止开仓。
+ * 保证金占用率危险阈值；触发后暂停新报单。
  */
 margin_usage_critical_pct: number, 
 /**

@@ -477,6 +477,8 @@ mod tests {
         Trade {
             id: format!("{inst}-{offset:?}-{pnl}"),
             order_id: 1,
+            account: String::new(),
+            order_ref: String::new(),
             instrument: inst.parse().unwrap(),
             trading_day: d,
             direction: yixin_core::Direction::Buy,

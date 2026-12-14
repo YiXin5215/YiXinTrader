@@ -8,6 +8,9 @@ import type { StopRules } from "./StopRules";
 
 /**
  * 顶层配置。缺省字段全部走 Default，允许只写关心的部分。
+ *
+ * `deny_unknown_fields`：拼错的键（如 `max_orber_qty`）必须报错而不是被静默
+ * 丢弃，否则用户以为改了的阈值其实没生效。
  */
 export type AppConfig = { 
 /**
@@ -52,7 +55,7 @@ monitor: MonitorLimits,
  */
 notify: NotifyConfig, 
 /**
- * 组合预算组：组内实例共享保证金/名义敞口预算，超限停止开仓。
+ * 组合预算组：组内实例共享保证金/名义敞口预算，超限暂停新报单。
  */
 groups: Array<GroupBudget>, 
 /**

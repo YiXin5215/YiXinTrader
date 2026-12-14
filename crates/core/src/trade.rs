@@ -13,6 +13,12 @@ pub struct Trade {
     /// 成交编号（CTP TradeID；回测里由引擎自增生成）。
     pub id: String,
     pub order_id: OrderId,
+    /// 账户名；回测/模拟为空，CTP 流水由日志层补齐。
+    #[serde(default)]
+    pub account: String,
+    /// 柜台委托号（CTP OrderRef）；回测/模拟为空。
+    #[serde(default)]
+    pub order_ref: String,
     #[ts(type = "string")]
     pub instrument: InstrumentId,
     /// 归属交易日（夜盘已修正），平今判定与结算依赖它。

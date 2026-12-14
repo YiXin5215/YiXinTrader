@@ -48,7 +48,7 @@ pub struct AppConfig {
     /// 风控告警外发（webhook）；默认关闭。
     #[serde(default)]
     pub notify: NotifyConfig,
-    /// 组合预算组：组内实例共享保证金/名义敞口预算，超限停止开仓。
+    /// 组合预算组：组内实例共享保证金/名义敞口预算，超限暂停新报单。
     #[serde(default)]
     pub groups: Vec<yixin_risk::GroupBudget>,
     /// 实盘 K 线合成口径：`per_instrument`（默认，按合约与周期隔离）

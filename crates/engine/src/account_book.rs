@@ -381,6 +381,8 @@ impl AccountBook {
             return Ok(Trade {
                 id: format!("T{trade_seq}"),
                 order_id,
+                account: String::new(),
+                order_ref: String::new(),
                 instrument: instrument.clone(),
                 trading_day,
                 direction,
@@ -445,6 +447,8 @@ impl AccountBook {
         Ok(Trade {
             id: format!("T{trade_seq}"),
             order_id,
+            account: String::new(),
+            order_ref: String::new(),
             instrument: instrument.clone(),
             trading_day,
             direction,

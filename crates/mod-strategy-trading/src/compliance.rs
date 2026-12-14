@@ -100,6 +100,37 @@ pub fn split_ctp_error(message: &str) -> (Option<String>, String) {
     (None, message.to_string())
 }
 
+/// 把柜台错误归类为报备要求的三个场景：资金不足 / 持仓不足 / 市场状态不允许。
+///
+/// 柜台对同一场景返回的 `error_id` 各家不完全一致，因此先按原文关键词判定，
+/// 再回落到 CTP 通用错误码（31 资金不足、32/33 持仓不足）。原文仍原样保留。
+pub fn ctp_error_scenario(code: Option<&str>, detail: &str) -> Option<&'static str> {
+    if detail.contains("资金不足") || detail.contains("可用资金") {
+        return Some("资金不足");
+    }
+    if detail.contains("持仓不足")
+        || detail.contains("可平")
+        || detail.contains("平仓量")
+        || detail.contains("仓位不足")
+    {
+        return Some("持仓不足");
+    }
+    if detail.contains("非交易")
+        || detail.contains("不在交易时段")
+        || detail.contains("不允许交易")
+        || detail.contains("市场状态")
+        || detail.contains("休市")
+        || detail.contains("交易状态")
+    {
+        return Some("市场状态不允许");
+    }
+    match code {
+        Some("31") => Some("资金不足"),
+        Some("32") | Some("33") => Some("持仓不足"),
+        _ => None,
+    }
+}
+
 /// 记录一条配置/阈值变更到 `<root>/system/<YYYYMMDD>.jsonl`。
 ///
 /// 独立于交易会话：设置页保存配置时即可留痕，无需等到下一次报单。
@@ -273,6 +304,24 @@ mod tests {
             (None, "(无错误码) 普通文本".into())
         );
         assert_eq!(split_ctp_error("abc: x"), (None, "abc: x".into()));
+    }
+
+    #[test]
+    fn classifies_ctp_error_scenarios() {
+        assert_eq!(
+            ctp_error_scenario(Some("31"), "CTP:资金不足"),
+            Some("资金不足")
+        );
+        assert_eq!(ctp_error_scenario(Some("32"), "持仓不足"), Some("持仓不足"));
+        assert_eq!(
+            ctp_error_scenario(None, "当前市场状态不允许交易"),
+            Some("市场状态不允许")
+        );
+        assert_eq!(
+            ctp_error_scenario(Some("99"), "未知错误"),
+            None,
+            "未命中场景时保持原文，不误分类"
+        );
     }
 
     #[test]

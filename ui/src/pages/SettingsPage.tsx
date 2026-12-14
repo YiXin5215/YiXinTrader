@@ -328,7 +328,7 @@ export default function SettingsPage() {
 
       <Card
         title="实时监控阈值"
-        subtitle="独立于下单校验：只要会话在跑就周期评估，危险级可停止开仓；比例类填 0~1"
+        subtitle="独立于下单校验：只要会话在跑就周期评估，危险级可暂停新报单；比例类填 0~1"
       >
         <div className="grid cols-4">
           <Field label="监控开关" hint="关闭后不告警也不熔断">
@@ -348,7 +348,7 @@ export default function SettingsPage() {
               onChange={(e) => setMonitor("margin_usage_warn_pct", Number(e.target.value))}
             />
           </Field>
-          <Field label="保证金危险" hint="触发后停止开仓">
+          <Field label="保证金危险" hint="触发后暂停新报单">
             <input
               type="number"
               step="0.05"

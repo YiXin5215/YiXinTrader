@@ -272,7 +272,7 @@ pub(crate) fn modify_order(
     service.modify(order_id, price).map_err(err)
 }
 
-/// 人工急停：停止开仓 + 撤掉全部活动委托，不结束会话。
+/// 人工急停：暂停全部新报单 + 撤掉全部活动委托，不结束会话。
 #[tauri::command]
 pub(crate) fn emergency_stop(
     state: State<'_, AppState>,
@@ -284,7 +284,7 @@ pub(crate) fn emergency_stop(
         .ok_or_else(|| "当前没有运行中的交易会话".to_string())?;
     let (ok, failed) = service.emergency_stop(reason).map_err(err)?;
     Ok(if failed == 0 {
-        format!("已急停：撤销 {ok} 笔委托，已停止开仓")
+        format!("已急停：撤销 {ok} 笔委托，已暂停新报单（仅可撤单）")
     } else {
         format!("已急停：撤销 {ok} 笔，{failed} 笔撤单失败（可能已成交或已终态），请核对持仓")
     })

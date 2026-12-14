@@ -37,6 +37,7 @@ impl LiveEngine {
             trade_count: 0,
             trade_log: Vec::new(),
             last_reject: None,
+            last_reject_instrument: None,
             equity_curve: Vec::new(),
             attribution: HashMap::new(),
             gateway_costs: None,

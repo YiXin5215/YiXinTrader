@@ -23,6 +23,9 @@ pub struct InstrumentStats {
 pub struct RiskStats {
     /// 计数所属交易日；尚未产生任何报单时为 `None`。
     pub day: Option<NaiveDate>,
+    /// 统计所属账户；模拟盘为 `None`。多账户产品据此区分口径。
+    #[serde(default)]
+    pub account: Option<String>,
     /// 当日通过风控并已发往网关的报单笔数。
     pub orders_today: u32,
     /// 当日通过频控的撤单笔数。

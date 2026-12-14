@@ -5,7 +5,7 @@ use super::*;
 impl LiveEngine {
     /// 独立风控评估：不依赖策略代码，按账户快照检查保证金、敞口与集中度。
     ///
-    /// 出现危险级保证金占用时直接熔断（只停开仓，平仓仍放行）。
+    /// 出现危险级保证金占用时直接熔断（暂停新报单，撤单仍放行）。
     pub(super) fn check_monitor(&mut self, ts: NaiveDateTime) {
         let positions = self.book.positions();
         let daily_loss_limit = self
@@ -65,7 +65,7 @@ impl LiveEngine {
             if let Some(risk) = self.risk.as_mut() {
                 risk.halt_with(
                     yixin_risk::HaltSource::Margin,
-                    "保证金占用率达到危险阈值，已停止开仓",
+                    "保证金占用率达到危险阈值，已暂停新报单",
                 );
             }
         } else if self
@@ -85,7 +85,7 @@ impl LiveEngine {
             if group_breach {
                 risk.halt_with(
                     yixin_risk::HaltSource::GroupBudget,
-                    "组合预算超限，已停止开仓",
+                    "组合预算超限，已暂停新报单",
                 );
             } else if risk.is_halted_by(yixin_risk::HaltSource::GroupBudget) {
                 risk.resume(yixin_risk::HaltSource::GroupBudget);
@@ -216,6 +216,7 @@ impl LiveEngine {
             let message = format!("自动减仓已触发（{source}熔断）：市价平仓 {count} 个持仓");
             tracing::error!(%message, "自动减仓");
             self.last_reject = Some(message);
+            self.last_reject_instrument = None;
         }
     }
 }

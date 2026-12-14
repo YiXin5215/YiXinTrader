@@ -64,7 +64,7 @@ pub struct LiveConfig {
     pub algo_file: Option<PathBuf>,
     /// 品种 → 板块映射（来自 `config/products.toml`）；用于板块集中度告警。
     pub sectors: HashMap<String, String>,
-    /// 组合预算组：组内实例共享保证金/名义敞口预算，超限停止开仓。
+    /// 组合预算组：组内实例共享保证金/名义敞口预算，超限暂停新报单。
     pub groups: Vec<yixin_risk::GroupBudget>,
     /// 运行指标计数器；`None` 表示不采集（CLI/测试）。
     pub counters: Option<Arc<yixin_core::RuntimeCounters>>,
@@ -173,6 +173,8 @@ pub struct LiveSnapshot {
     pub fills: Vec<Trade>,
     /// 最近一笔被本地校验/风控拒绝的原因；下单成功后清空。
     pub last_reject: Option<String>,
+    /// 与 `last_reject` 配套的合约；本地拒绝补齐合约维度，便于合规检索。
+    pub last_reject_instrument: Option<String>,
     /// 独立风控告警历史（最多 200 条，新的在后）。
     pub alerts: Vec<RiskAlert>,
     /// 报撤单笔数统计（今日 / 近 1 分钟 / 近 1 小时）与生效阈值。
@@ -388,6 +390,8 @@ pub struct LiveEngine {
     trade_count: usize,
     trade_log: Vec<Trade>,
     last_reject: Option<String>,
+    /// 最近一次本地拒绝对应的合约；合规日志用它补齐「时间/账户/合约/原因」四要素。
+    last_reject_instrument: Option<InstrumentId>,
     /// 按交易日采样的净值曲线。
     equity_curve: Vec<EquitySample>,
     /// 按品种累计的已实现盈亏与手续费。
@@ -1186,7 +1190,7 @@ mod tests {
             Some(1),
             "应先有持仓再触发组级预算"
         );
-        assert!(snap.halted, "组合预算超限应停止开仓");
+        assert!(snap.halted, "组合预算超限应暂停新报单");
         assert!(
             snap.halt_reason
                 .as_deref()

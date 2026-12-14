@@ -522,8 +522,8 @@ export default function DeskPage({
     );
   }, [isCtp, running, ctpReady, gateway?.trading_day]);
 
-  // 停止收尾期间会话仍在后端，但不再允许下单。
-  const canTrade = running && !stopping && (!isCtp || ctpReady);
+  // 停止收尾期间会话仍在后端，但不再允许下单；熔断期间只允许撤单。
+  const canTrade = running && !stopping && !(snap?.halted ?? false) && (!isCtp || ctpReady);
   const fromGateway = Boolean(isCtp && gateway?.logged_in);
   const accountView = fromGateway ? gateway?.account : snap?.account;
   const positions: Position[] = fromGateway ? (gateway?.positions ?? []) : (snap?.positions ?? []);
@@ -583,9 +583,9 @@ export default function DeskPage({
     }
   };
 
-  /** 急停：撤掉全部活动委托并停止开仓，会话继续运行（便于继续盯盘）。 */
+  /** 急停：撤掉全部活动委托并暂停全部新报单，会话继续运行（便于继续盯盘）。 */
   const emergencyStop = async () => {
-    if (!window.confirm("立即撤销全部活动委托并停止开仓？\n持仓不会被平掉，需要时请另行平仓。")) return;
+    if (!window.confirm("立即撤销全部活动委托并暂停新报单？\n持仓不会被平掉，需要时请另行平仓。")) return;
     setBusy(true);
     setError("");
     try {
@@ -888,7 +888,7 @@ export default function DeskPage({
         )}
         {snap?.halted && (
           <span className="session-hint danger-text" title={snap.halt_reason ?? ""}>
-            已熔断：{snap.halt_reason ?? "暂停开仓"}
+            已熔断：{snap.halt_reason ?? "暂停交易"}（仅可撤单）
           </span>
         )}
         <span className="session-spacer" />
@@ -896,7 +896,7 @@ export default function DeskPage({
           className="danger small-btn"
           onClick={() => void emergencyStop()}
           disabled={busy || !running}
-          title="撤销全部活动委托并停止开仓（不平仓）"
+          title="撤销全部活动委托并暂停新报单（不平仓）"
         >
           急停
         </button>
