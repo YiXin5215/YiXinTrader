@@ -1383,10 +1383,59 @@ mod tests {
             last_price: Some(Price(3000)),
             message: None,
             ts: bar(2, 3000, 3000, 3000, 3000).dt,
+            cancel_rejected: false,
         };
         engine.on_event(Event::OrderUpdate(update.clone())).unwrap();
         engine.on_event(Event::OrderUpdate(update)).unwrap();
         assert_eq!(engine.snapshot().trades, 1, "重复回报不能重复入账");
+    }
+
+    #[test]
+    fn broker_cancel_reject_restores_order_and_rolls_back_count() {
+        let sim = Arc::new(SimRouter::new(0));
+        let config = LiveConfig {
+            risk: Some(RiskLimits {
+                enforce_sessions: false,
+                ..RiskLimits::default()
+            }),
+            ..LiveConfig::default()
+        };
+        let mut engine = LiveEngine::new(config, specs(), Box::new(Quiet), sim);
+        let instrument: InstrumentId = "SHFE.rb".parse().unwrap();
+        engine
+            .on_event(Event::Bar(bar(1, 3000, 3005, 2995, 3000)))
+            .unwrap();
+        let id = engine
+            .place(open_limit(&instrument, Price(3005)))
+            .unwrap()
+            .expect("应报出");
+        engine.cancel(id).unwrap();
+        assert_eq!(engine.snapshot().risk_stats.cancels_today, 1);
+        assert_eq!(
+            engine.snapshot().orders[0].status,
+            OrderStatus::Canceled,
+            "撤单请求先乐观置终态"
+        );
+
+        engine
+            .on_event(Event::OrderUpdate(OrderUpdate {
+                order_id: id,
+                status: OrderStatus::Accepted,
+                filled_qty: 0,
+                last_price: None,
+                message: Some("撤单被拒（50）：该委托已成交 [src:exchange]".into()),
+                ts: bar(2, 3000, 3000, 3000, 3000).dt,
+                cancel_rejected: true,
+            }))
+            .unwrap();
+
+        let snap = engine.snapshot();
+        assert_eq!(snap.risk_stats.cancels_today, 0, "拒撤不计入撤单数");
+        assert_eq!(
+            snap.orders[0].status,
+            OrderStatus::Accepted,
+            "订单恢复为柜台活动状态"
+        );
     }
 
     #[test]

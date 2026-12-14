@@ -2135,6 +2135,7 @@ fn on_trade(ctx, t) {
             last_price: Some(Price(3001)),
             message: None,
             ts: bar.dt,
+            cancel_rejected: false,
         };
         s.on_order(&mut ctx, &update).unwrap();
 

@@ -237,6 +237,7 @@ unsafe fn on_order_action_err_inner(
             format!("撤单被拒（{source} {error_id}）：{msg}"),
         );
     }
+    reject_cancel(ctx, &reference, error_id, &msg, source);
 }
 
 pub(super) unsafe extern "C" fn on_error(
@@ -292,6 +293,46 @@ fn reject_order(ctx: &TdCtx, order_ref: &str, error_id: i32, msg: &str, source: 
         last_price: order.avg_fill_price,
         message: order.message.clone(),
         ts: now,
+        cancel_rejected: false,
+    };
+    drop(st);
+    let _ = ctx.tx.send(Event::OrderUpdate(update));
+}
+
+/// 柜台异步拒撤（`OnErrRtnOrderAction`）：撤单未生效，订单仍活动。
+///
+/// 本地撤单时已乐观置为 `Canceled`，这里按成交情况恢复为
+/// `PartiallyFilled` / `Accepted`，并带 `cancel_rejected` 标记，
+/// 让引擎回滚撤单计数、合规层单独留痕。
+fn reject_cancel(ctx: &TdCtx, order_ref: &str, error_id: i32, msg: &str, source: &str) {
+    if order_ref.is_empty() {
+        return;
+    }
+    let now = chrono::Local::now().naive_local();
+    let mut st = lock(&ctx.state);
+    let Some(id) = st.routes.get(order_ref).copied() else {
+        return;
+    };
+    let Some(order) = st.orders.get_mut(&id) else {
+        return;
+    };
+    if order.status == OrderStatus::Canceled {
+        order.status = if order.filled_qty > 0 {
+            OrderStatus::PartiallyFilled
+        } else {
+            OrderStatus::Accepted
+        };
+    }
+    order.message = Some(format!("撤单被拒（{error_id}）：{msg} [src:{source}]"));
+    order.updated_at = now;
+    let update = OrderUpdate {
+        order_id: id,
+        status: order.status,
+        filled_qty: order.filled_qty,
+        last_price: order.avg_fill_price,
+        message: order.message.clone(),
+        ts: now,
+        cancel_rejected: true,
     };
     drop(st);
     let _ = ctx.tx.send(Event::OrderUpdate(update));
@@ -428,6 +469,7 @@ fn build_order_update(raw: &CtpTradeOrder, ctx: &TdCtx) -> Option<OrderUpdate> {
         last_price,
         message: (!message.is_empty()).then_some(message),
         ts,
+        cancel_rejected: false,
     })
 }
 

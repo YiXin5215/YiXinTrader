@@ -123,6 +123,8 @@ struct ComplianceCursor {
     last_reject: Option<String>,
     /// 已写盘的柜台拒单号。
     rejected_orders: HashSet<OrderId>,
+    /// 已写盘的柜台拒撤（订单号 + 回报时间）。
+    cancel_rejects: HashSet<(OrderId, chrono::NaiveDateTime)>,
     /// 上次写盘的笔数统计（报单, 撤单）。
     stats_mark: Option<(u32, u32)>,
     /// 上次写笔数统计的时间：限频，避免快照轮询写满日志。
@@ -882,7 +884,58 @@ impl TradingService {
                 });
             }
 
-            // 6) 报撤单笔数统计快照：计数有变化且距上次留痕 ≥ 60 秒时记一条。
+            // 6) 柜台异步拒撤（`OnErrRtnOrderAction`）：订单仍在场内，
+            //    单独归类，报告要求能查「撤单失败原因 + 来源 + 错误码」。
+            for order in &live.orders {
+                let Some(raw) = order.message.as_deref() else {
+                    continue;
+                };
+                if !raw.starts_with("撤单被拒") {
+                    continue;
+                }
+                if !cursor.cancel_rejects.insert((order.id, order.updated_at)) {
+                    continue;
+                }
+                let (order_source, raw) = crate::compliance::split_order_source(raw);
+                // 去掉「撤单被拒（」前缀，拆出 `error_id` 与原文。
+                let body = raw.strip_prefix("撤单被拒（").unwrap_or(raw);
+                let (code, detail) = match body.split_once('）') {
+                    Some((head, rest)) => {
+                        let head = head.trim();
+                        let code = (!head.is_empty() && head.chars().all(|c| c.is_ascii_digit()))
+                            .then(|| head.to_string());
+                        let detail = rest
+                            .trim_start_matches(['：', ':', ' '])
+                            .trim_start()
+                            .to_string();
+                        (code, detail)
+                    }
+                    None => crate::compliance::split_ctp_error(body),
+                };
+                let scenario = crate::compliance::ctp_error_scenario(code.as_deref(), &detail);
+                let message = match scenario {
+                    Some(scenario) => {
+                        format!("{scenario}：委托 #{} 撤单被拒：{detail}", order.id)
+                    }
+                    None => format!("委托 #{} 撤单被拒：{detail}", order.id),
+                };
+                entries.push(ComplianceEntry {
+                    ts: order.updated_at,
+                    kind: ComplianceKind::CancelRejected,
+                    account: account.clone(),
+                    mode: mode.clone(),
+                    instrument: Some(order.request.instrument.to_string()),
+                    code,
+                    source: Some(match order_source.as_deref() {
+                        Some("exchange") => "exchange".to_string(),
+                        Some(_) => "ctp_counter".to_string(),
+                        None => "ctp".to_string(),
+                    }),
+                    message,
+                });
+            }
+
+            // 7) 报撤单笔数统计快照：计数有变化且距上次留痕 ≥ 60 秒时记一条。
             //    与快照轮询同源，既满足「监测记录可追溯」，又不会刷爆日志。
             let stats = &live.risk_stats;
             let mark = (stats.orders_today, stats.cancels_today);

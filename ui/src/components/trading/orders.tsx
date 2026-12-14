@@ -34,7 +34,8 @@ function ctpScenario(text?: string | null): string | null {
   ) {
     return "市场状态不允许";
   }
-  const code = /^(\d+)\s*:/.exec(text)?.[1];
+  const code =
+    /^(\d+)\s*:/.exec(text)?.[1] ?? /[（(]\s*(\d+)\s*[）)]/.exec(text)?.[1];
   if (code === "31") return "资金不足";
   if (code === "32" || code === "33") return "持仓不足";
   return null;
@@ -43,9 +44,11 @@ function ctpScenario(text?: string | null): string | null {
 function RejectMessage({ text }: { text?: string | null }) {
   // 网关在原文末尾带 `[src:...]` 来源标记，界面只展示原文。
   const clean = text?.replace(/\s+\[src:[^\]]+\]$/, "") ?? null;
+  const cancelRejected = clean?.startsWith("撤单被拒") ?? false;
   const scenario = ctpScenario(clean);
   return (
     <>
+      {cancelRejected && <span className="tag">撤单被拒</span>}
       {scenario && <span className="tag">{scenario}</span>}
       {clean ?? ""}
     </>
