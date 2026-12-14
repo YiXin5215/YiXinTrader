@@ -23,7 +23,7 @@ fn main() {
     let state = AppState::new(Arc::new(registry));
     yixintrader::init(&state);
 
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .manage(state)
         .setup(|app| {
             let state = app.state::<AppState>();
@@ -31,8 +31,13 @@ fn main() {
             Ok(())
         })
         .invoke_handler(yixintrader::handler())
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!())
         .expect("Tauri 启动失败");
+    app.run(|handle, event| {
+        if let tauri::RunEvent::Exit = event {
+            yixintrader::on_exit(handle);
+        }
+    });
 }
 
 /// 对数据根目录加跨进程独占锁，保证同一份数据只被一个桌面端实例使用。

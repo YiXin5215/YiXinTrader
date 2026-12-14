@@ -8,8 +8,11 @@
 
 mod commands;
 mod export_bindings;
+mod lifecycle;
 mod startup;
 mod state;
+
+use tauri::Manager;
 
 pub use state::AppState;
 
@@ -21,6 +24,8 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Syn
 /// 启动期的公共初始化：日志、panic 钩子与命令清单自检。
 pub fn init(state: &AppState) {
     startup::init_tracing(state.paths());
+    // 启动/退出与上次异常退出记录：报备要求运行事件可追溯。
+    lifecycle::on_startup(state.paths());
     // GUI 进程没有 stderr，panic 默认输出会静默丢失；挂上钩子写进日志文件。
     std::panic::set_hook(Box::new(|info| {
         tracing::error!(target: "panic", "{info}");
@@ -44,4 +49,10 @@ pub fn init(state: &AppState) {
 /// Tauri setup 阶段的公共启动逻辑：清理旧周期、补齐行情、拉起定时任务。
 pub fn setup(app: &tauri::AppHandle, state: &AppState) {
     startup::on_setup(app, state);
+}
+
+/// 正常退出：写 `normal_exit` 生命周期事件并清理运行标记。
+pub fn on_exit(app: &tauri::AppHandle) {
+    let state = app.state::<AppState>();
+    lifecycle::on_exit(state.paths());
 }

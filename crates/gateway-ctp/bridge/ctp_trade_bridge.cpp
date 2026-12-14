@@ -226,24 +226,24 @@ public:
                           CThostFtdcRspInfoField* info,
                           int /*req_id*/,
                           bool /*is_last*/) override {
-        emit_order_err(order ? order->OrderRef : "", info, owner_->cbs.on_order_insert_err);
+        emit_order_err(order ? order->OrderRef : "", info, owner_->cbs.on_order_insert_err, "ctp");
     }
 
     void OnErrRtnOrderInsert(CThostFtdcInputOrderField* order,
                              CThostFtdcRspInfoField* info) override {
-        emit_order_err(order ? order->OrderRef : "", info, owner_->cbs.on_order_insert_err);
+        emit_order_err(order ? order->OrderRef : "", info, owner_->cbs.on_order_insert_err, "exchange");
     }
 
     void OnRspOrderAction(CThostFtdcInputOrderActionField* action,
                           CThostFtdcRspInfoField* info,
                           int /*req_id*/,
                           bool /*is_last*/) override {
-        emit_order_err(action ? action->OrderRef : "", info, owner_->cbs.on_order_action_err);
+        emit_order_err(action ? action->OrderRef : "", info, owner_->cbs.on_order_action_err, "ctp");
     }
 
     void OnErrRtnOrderAction(CThostFtdcOrderActionField* action,
                              CThostFtdcRspInfoField* info) override {
-        emit_order_err(action ? action->OrderRef : "", info, owner_->cbs.on_order_action_err);
+        emit_order_err(action ? action->OrderRef : "", info, owner_->cbs.on_order_action_err, "exchange");
     }
 
     void OnRtnOrder(CThostFtdcOrderField* order) override {
@@ -342,11 +342,13 @@ public:
     }
 
 private:
-    void emit_order_err(const char* order_ref, CThostFtdcRspInfoField* info, CtpTradeCbOrderErr cb) {
+    // 来源标记随原文下发（`[ctp]` / `[exchange]`），Rust 侧据此区分柜台与交易所拒单。
+    void emit_order_err(const char* order_ref, CThostFtdcRspInfoField* info,
+                        CtpTradeCbOrderErr cb, const char* source) {
         if (cb == nullptr) return;
         const int error_id = rsp_error_id(info);
         if (error_id == 0) return;
-        const std::string msg = to_utf8(info ? info->ErrorMsg : nullptr);
+        const std::string msg = std::string("[") + source + "] " + to_utf8(info ? info->ErrorMsg : nullptr);
         cb(owner_, owner_->ud, error_id, msg.c_str(), order_ref ? order_ref : "");
     }
 

@@ -22,6 +22,8 @@ const KIND_TEXT: Record<string, string> = {
 const SOURCE_TEXT: Record<string, string> = {
   local_risk: "本地风控",
   ctp: "柜台",
+  ctp_counter: "柜台",
+  exchange: "交易所",
   app: "应用",
 };
 
@@ -36,11 +38,25 @@ export function CompliancePanel() {
   const [account, setAccount] = useState("");
   const [day, setDay] = useState("");
   const [rows, setRows] = useState<ComplianceEntry[]>([]);
+  const [instrument, setInstrument] = useState("");
+  const [timeFrom, setTimeFrom] = useState("");
+  const [timeTo, setTimeTo] = useState("");
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
 
   const days = index.find((a) => a.name === account)?.days ?? [];
+  // 按合约与时间段过滤：数据已按账户+交易日加载，在前端过滤不增加后端接口。
+  const shown = rows.filter((r) => {
+    if (instrument) {
+      const code = (r.instrument ?? "").toLowerCase();
+      if (!code.includes(instrument.trim().toLowerCase())) return false;
+    }
+    const hhmm = r.ts.slice(11, 16);
+    if (timeFrom && hhmm < timeFrom) return false;
+    if (timeTo && hhmm > timeTo) return false;
+    return true;
+  });
 
   const loadIndex = useCallback(async () => {
     const list = await api.complianceIndex();
@@ -153,7 +169,34 @@ export function CompliancePanel() {
         </Field>
       </div>
 
-      {rows.length === 0 ? (
+      <div className="grid cols-3">
+        <Field label="合约" hint="按合约代码过滤，留空不过滤">
+          <input
+            value={instrument}
+            onChange={(e) => setInstrument(e.target.value)}
+            placeholder="如 SHFE.rb2601"
+            aria-label="合规日志合约过滤"
+          />
+        </Field>
+        <Field label="起始时间" hint="当天 HH:MM，含起止">
+          <input
+            type="time"
+            value={timeFrom}
+            onChange={(e) => setTimeFrom(e.target.value)}
+            aria-label="合规日志起始时间"
+          />
+        </Field>
+        <Field label="结束时间" hint="当天 HH:MM，含起止">
+          <input
+            type="time"
+            value={timeTo}
+            onChange={(e) => setTimeTo(e.target.value)}
+            aria-label="合规日志结束时间"
+          />
+        </Field>
+      </div>
+
+      {shown.length === 0 ? (
         <Empty text={account && day ? "该交易日没有合规记录" : "选择账户与交易日后查看"} />
       ) : (
         <div className="table-wrap">
@@ -169,7 +212,7 @@ export function CompliancePanel() {
               </tr>
             </thead>
             <tbody>
-              {[...rows].reverse().map((r, i) => (
+              {[...shown].reverse().map((r, i) => (
                 <tr key={`${r.ts}-${r.kind}-${i}`}>
                   <td className="mono">{stamp(r.ts)}</td>
                   <td>{KIND_TEXT[r.kind] ?? r.kind}</td>
@@ -187,7 +230,7 @@ export function CompliancePanel() {
       )}
 
       <p className="muted small">
-        共 {rows.length} 条（单次最多读 1000 条，完整数据看文件）。原始 JSONL：
+        共 {shown.length} 条（当日加载 {rows.length} 条，单次最多读 1000 条，完整数据看文件）。原始 JSONL：
         logs/compliance/&lt;账户&gt;/&lt;YYYYMMDD&gt;.jsonl；运行日志：logs/yixintrader.log.*。
       </p>
     </>
