@@ -25,13 +25,14 @@ export function ConnTimeline({ events }: { events?: ConnEvent[] | null }) {
             </tr>
           </thead>
           <tbody>
-            {[...events]
+            {events
+              .map((e, idx) => ({ e, label: eventLabel(events, idx) }))
               .reverse()
               .slice(0, 20)
-              .map((e, i) => (
+              .map(({ e, label }, i) => (
                 <tr key={`${e.ts}-${e.state}-${i}`}>
                   <td className="mono">{fullStamp(e.ts)}</td>
-                  <td className={toneOf(e.state)}>{SESSION_TEXT[e.state] ?? e.state}</td>
+                  <td className={toneOf(e.state)}>{label}</td>
                   <td className="muted">{e.detail ?? "-"}</td>
                 </tr>
               ))}
@@ -57,4 +58,17 @@ function toneOf(state: ConnEvent["state"]): string {
   if (state === "disconnected") return "down";
   if (state === "ready") return "up";
   return "";
+}
+
+/** 显式区分「连接成功」与「重连成功」，按报备三种状态取证。 */
+function eventLabel(events: ConnEvent[], idx: number): string {
+  const e = events[idx];
+  if (e.state === "disconnected") return "连接断开";
+  if (e.state === "ready") {
+    const reconnected = events
+      .slice(0, idx)
+      .some((prev) => prev.state === "disconnected");
+    return reconnected ? "重连成功" : "连接成功";
+  }
+  return SESSION_TEXT[e.state] ?? e.state;
 }

@@ -28,6 +28,7 @@ import type {
   MarketView,
   MdTick,
   Position,
+  RiskAlert,
   StrategyInfo,
   StrategyInstanceSpec,
   SystemHealth,
@@ -321,6 +322,7 @@ export default function DeskPage({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
+  const [toast, setToast] = useState<RiskAlert | null>(null);
   const [bottom, setBottom] = useState<BottomTab>("positions");
   const [picked, setPicked] = useState<{ value: number; nonce: number } | null>(null);
   const [interval, setIntervalMs] = useState(60);
@@ -819,6 +821,16 @@ export default function DeskPage({
   };
 
   const lastPrices = snap?.last_prices ?? {};
+  // 新告警到达时弹出 10 秒提示条：页面告警列表之外再给一次醒目提示。
+  const latestAlert =
+    snap?.alerts && snap.alerts.length > 0 ? snap.alerts[snap.alerts.length - 1] : null;
+  useEffect(() => {
+    if (!latestAlert) return;
+    if (latestAlert.level !== "warning" && latestAlert.level !== "critical") return;
+    setToast(latestAlert);
+    const timer = window.setTimeout(() => setToast(null), 10_000);
+    return () => window.clearTimeout(timer);
+  }, [latestAlert?.ts, latestAlert?.message, latestAlert?.level]);
   // 合约名称统一取行情数据模块的规格；缺规格时只显示代码。
   const formSpec = form.instrument ? marketApi.specOf(form.instrument) : undefined;
   const selectedSpec = selected ? marketApi.specOf(selected.instrument) : undefined;
@@ -852,6 +864,17 @@ export default function DeskPage({
         </div>
       )}
 
+      {toast && (
+        <div className={`desk-flash ${toast.level === "critical" ? "error" : "warn"}`} role="alert">
+          <span>
+            【{toast.level === "critical" ? "风控危险" : "风控预警"}】{toast.message}
+          </span>
+          <button className="icon-btn" onClick={() => setToast(null)} aria-label="关闭告警">
+            <Icon name="close" size={13} />
+          </button>
+        </div>
+      )}
+
       <div className="session-bar">
         <span className={`session-badge ${running ? "on" : ""}`}>
           {running
@@ -873,6 +896,11 @@ export default function DeskPage({
           </span>
         )}
         {isCtp && <GatewayStatus health={gateway?.health} />}
+        {isCtp && gateway?.health?.last_error && gateway.health.state !== "ready" && (
+          <span className="session-hint danger-text" title={gateway.health.last_error}>
+            登录/连接失败：{gateway.health.last_error}
+          </span>
+        )}
         <span className="session-meta">
           标的 <b className="mono">{form.instrument || "-"}</b>
           {formSpec && <span className="muted small"> · {formSpec.name}</span>}
