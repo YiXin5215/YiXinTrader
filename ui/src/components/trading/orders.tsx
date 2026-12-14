@@ -13,6 +13,43 @@ const TYPE_TEXT: Record<string, string> = {
   fok: "FOK",
 };
 
+/** 柜台错误场景标签：只做归类提示，原始错误码与原文仍完整展示。 */
+function ctpScenario(text?: string | null): string | null {
+  if (!text) return null;
+  if (text.includes("资金不足") || text.includes("可用资金")) return "资金不足";
+  if (
+    text.includes("持仓不足") ||
+    text.includes("可平") ||
+    text.includes("平仓量") ||
+    text.includes("仓位不足")
+  ) {
+    return "持仓不足";
+  }
+  if (
+    text.includes("非交易") ||
+    text.includes("不在交易时段") ||
+    text.includes("不允许交易") ||
+    text.includes("市场状态") ||
+    text.includes("休市")
+  ) {
+    return "市场状态不允许";
+  }
+  const code = /^(\d+)\s*:/.exec(text)?.[1];
+  if (code === "31") return "资金不足";
+  if (code === "32" || code === "33") return "持仓不足";
+  return null;
+}
+
+function RejectMessage({ text }: { text?: string | null }) {
+  const scenario = ctpScenario(text);
+  return (
+    <>
+      {scenario && <span className="tag">{scenario}</span>}
+      {text ?? ""}
+    </>
+  );
+}
+
 /** 委托表：状态、成交进度与撤单/改价；传入 `onBatchCancel` 时额外提供批量撤单。 */
 export function OrdersTable({
   orders,
@@ -78,7 +115,7 @@ export function OrdersTable({
             className="small-btn danger"
             disabled={!canTrade || activeIds.length === 0}
             onClick={() => {
-              if (!window.confirm("撤销全部活动委托？\n不会平持仓，也不停止开仓。")) return;
+              if (!window.confirm("撤销全部活动委托？\n不会平持仓，也不会暂停新报单。")) return;
               runBatch("all");
             }}
             title="撤销全部活动委托（不停开仓，停开仓请用急停）"
@@ -161,7 +198,9 @@ export function OrdersTable({
                 <td>
                   <span className={`status-chip ${o.status}`}>{STATUS_TEXT[o.status] ?? o.status}</span>
                 </td>
-                <td className="muted">{o.message ?? ""}</td>
+                <td className="muted">
+                  <RejectMessage text={o.message} />
+                </td>
                 <td>
                   {editId === o.id ? (
                     <span className="row-actions">

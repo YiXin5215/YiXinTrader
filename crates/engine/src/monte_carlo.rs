@@ -190,6 +190,8 @@ mod tests {
         Trade {
             id: format!("{pnl}-{fee}"),
             order_id: 1,
+            account: String::new(),
+            order_ref: String::new(),
             instrument: InstrumentId::new("SHFE", "rb2601"),
             trading_day: d,
             direction: Direction::Buy,

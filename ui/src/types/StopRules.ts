@@ -3,6 +3,8 @@ import type { StopLevels } from "./StopLevels";
 
 /**
  * 全局止损止盈规则。字段均可在 `config/app.toml` 的 `[stop]` 段覆盖。
+ *
+ * `deny_unknown_fields`：拼错的键必须报错，否则止损规则会被静默跳过。
  */
 export type StopRules = { 
 /**

@@ -141,6 +141,8 @@ unsafe fn on_fill_inner(
             Trade {
                 id: trade_id.clone(),
                 order_id,
+                account: String::new(),
+                order_ref: order_ref.clone(),
                 instrument: instrument_id,
                 trading_day: day,
                 direction,

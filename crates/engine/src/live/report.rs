@@ -26,6 +26,10 @@ impl LiveEngine {
             day_start_equity: self.book.day_start_equity(),
             fills: self.trade_log.clone(),
             last_reject: self.last_reject.clone(),
+            last_reject_instrument: self
+                .last_reject_instrument
+                .as_ref()
+                .map(ToString::to_string),
             alerts: merge_alerts(self.monitor.alerts(), risk_alerts),
             risk_stats: self.risk.as_ref().map(|r| r.stats(now)).unwrap_or_default(),
             equity_curve: self.equity_curve.clone(),

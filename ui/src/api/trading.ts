@@ -59,7 +59,7 @@ export const tradingApi = {
   /** 改价：限价单撤单重发（返回新单号）；条件单只改触发价（返回原单号）。 */
   modifyOrder: (orderId: number, instrument: string, price: number) =>
     invoke<number | null>("modify_order", { orderId, instrument, price }),
-  /** 急停：撤销全部活动委托 + 停止开仓，返回可展示的结果文案。 */
+  /** 急停：撤销全部活动委托 + 暂停全部新报单，返回可展示的结果文案。 */
   emergencyStop: (reason?: string | null) =>
     invoke<string>("emergency_stop", { reason: reason ?? null }),
   /** 解除人工急停；返回是否确有可解除的急停。 */

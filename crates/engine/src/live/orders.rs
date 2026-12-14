@@ -61,8 +61,19 @@ impl LiveEngine {
     }
 
     /// 撤单：先更新本地状态，再通知网关。
+    ///
+    /// 本地条件单尚未发往柜台，直接摘掉，不计入柜台撤单笔数。
     pub fn cancel(&mut self, id: OrderId) -> Result<()> {
         let now = self.now();
+        if self.conditional.remove(&id).is_some() {
+            if let Some(order) = self.orders.get_mut(&id) {
+                order.status = OrderStatus::Canceled;
+                order.updated_at = now;
+                order.message = Some("条件单已手工撤销".into());
+            }
+            self.save_conditionals();
+            return Ok(());
+        }
         if let Some(risk) = self.risk.as_mut() {
             let instrument = self
                 .orders
@@ -73,16 +84,6 @@ impl LiveEngine {
                 return Err(EngineError::RiskRejected(rej.to_string()));
             }
         }
-        // 本地条件单尚未发往柜台，直接摘掉即可。
-        if self.conditional.remove(&id).is_some() {
-            if let Some(order) = self.orders.get_mut(&id) {
-                order.status = OrderStatus::Canceled;
-                order.updated_at = now;
-                order.message = Some("条件单已手工撤销".into());
-            }
-            self.save_conditionals();
-            return Ok(());
-        }
         self.router
             .cancel_order(id)
             .map_err(|e| EngineError::Router(e.to_string()))?;
@@ -92,6 +93,13 @@ impl LiveEngine {
             order.message = Some("手动撤单".into());
         }
         Ok(())
+    }
+
+    /// 柜台/网关拒单：回滚本地已计入的报单数（报单数按柜台受理口径统计）。
+    pub fn note_broker_reject(&mut self, instrument: &InstrumentId, ts: NaiveDateTime) {
+        if let Some(risk) = self.risk.as_mut() {
+            risk.release_order(&instrument.to_string(), ts);
+        }
     }
 
     /// 行情断流时暂停开仓：tick 停止到达，本地最新价与止损判断已不可信。
@@ -108,7 +116,7 @@ impl LiveEngine {
         }
     }
 
-    /// 人工急停：不结束会话，只停止开仓并撤掉全部活动委托。
+    /// 人工急停：不结束会话，暂停全部新报单并撤掉全部活动委托。
     ///
     /// 返回 `(成功撤单数, 失败撤单数)`。失败通常意味着委托已在交易所成交或
     /// 已进入终态，调用方需提示人工核对而非重试。
@@ -175,9 +183,9 @@ impl LiveEngine {
         (ok, failed)
     }
 
-    /// 批量撤单：按范围撤掉活动委托，**不联动停止开仓**。
+    /// 批量撤单：按范围撤掉活动委托，**不联动暂停交易**。
     ///
-    /// 与 [`Self::emergency_stop`] 的区别：急停属于「暂停交易」能力（全撤 + 停止开仓），
+    /// 与 [`Self::emergency_stop`] 的区别：急停属于「暂停交易」能力（全撤 + 暂停新报单），
     /// 这里只验证报告里的「批量撤单」项。逐笔仍走 [`Self::cancel`]，因此每秒/每日
     /// 撤单频控一样生效；撞上频控立即中止并返回 `halted_by`，由界面提示分批，
     /// 不在命令线程里 sleep 重试。
@@ -231,6 +239,12 @@ impl LiveEngine {
             .collect()
     }
 
+    /// 记录本地拒单原因与合约：合规日志据此补齐合约维度。
+    fn note_reject(&mut self, instrument: Option<&InstrumentId>, reason: impl Into<String>) {
+        self.last_reject = Some(reason.into());
+        self.last_reject_instrument = instrument.cloned();
+    }
+
     /// 事前风控 + 本地资金校验，通过后交给网关；`slot_id` 记录订单归属实例。
     pub(super) fn submit(
         &mut self,
@@ -239,22 +253,25 @@ impl LiveEngine {
         ts: NaiveDateTime,
     ) -> Result<Option<OrderId>> {
         let Some(spec) = self.specs.spec(&req.instrument) else {
-            self.last_reject = Some(format!("缺少合约规格 {}", req.instrument));
+            self.note_reject(
+                Some(&req.instrument),
+                format!("缺少合约规格 {}", req.instrument),
+            );
             tracing::error!(instrument = %req.instrument, "缺少合约规格，拒绝下单");
             return Ok(None);
         };
         if req.qty <= 0 {
-            self.last_reject = Some("手数必须大于 0".into());
+            self.note_reject(Some(&req.instrument), "手数必须大于 0");
             tracing::warn!(qty = req.qty, "拒单：手数必须大于 0");
             return Ok(None);
         }
         if req.order_type.needs_limit_price() && req.price.is_none() {
-            self.last_reject = Some("限价/止损限价单缺少价格".into());
+            self.note_reject(Some(&req.instrument), "限价/止损限价单缺少价格");
             tracing::warn!(instrument = %req.instrument, "拒单：限价单缺少价格");
             return Ok(None);
         }
         if req.order_type.is_conditional() && req.stop_price.is_none() {
-            self.last_reject = Some("条件单缺少触发价".into());
+            self.note_reject(Some(&req.instrument), "条件单缺少触发价");
             tracing::warn!(instrument = %req.instrument, "拒单：条件单缺少触发价");
             return Ok(None);
         }
@@ -270,7 +287,10 @@ impl LiveEngine {
                 .map(|p| p.qty())
                 .unwrap_or(0);
             if have < req.qty {
-                self.last_reject = Some(format!("平仓手数 {} 超过持仓 {} 手", req.qty, have));
+                self.note_reject(
+                    Some(&req.instrument),
+                    format!("平仓手数 {} 超过持仓 {} 手", req.qty, have),
+                );
                 tracing::warn!(
                     instrument = %req.instrument,
                     need = req.qty,
@@ -303,7 +323,7 @@ impl LiveEngine {
             }
         }
         if let Some(reason) = rejection {
-            self.last_reject = Some(reason.clone());
+            self.note_reject(Some(&req.instrument), reason.clone());
             if let Some(counters) = &self.config.counters {
                 counters.inc_risk_rejects();
             }
@@ -336,6 +356,7 @@ impl LiveEngine {
             self.conditional.insert(id, order);
             self.order_slot.insert(id, slot_id);
             self.last_reject = None;
+            self.last_reject_instrument = None;
             self.save_conditionals();
             return Ok(Some(id));
         }
@@ -343,12 +364,13 @@ impl LiveEngine {
         let id = match self.router.place_order(req.clone()) {
             Ok(id) => id,
             Err(e) => {
-                self.last_reject = Some(format!("网关下单失败：{e}"));
+                self.note_reject(Some(&req.instrument), format!("网关下单失败：{e}"));
                 tracing::error!(instrument = %req.instrument, error = %e, "网关下单失败");
                 return Ok(None);
             }
         };
         self.last_reject = None;
+        self.last_reject_instrument = None;
 
         let order = Order {
             id,

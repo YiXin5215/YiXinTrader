@@ -156,6 +156,7 @@ export function OrderMonitor({ stats }: { stats?: RiskStats | null }) {
         </div>
       )}
       <p className="muted small">
+        {stats.account ? `账户 ${stats.account} · ` : ""}
         日报单上限 {stats.max_orders_per_day || "不限"} 笔（预警线 {orderLine ?? "-"}）· 日撤单上限{" "}
         {stats.max_cancels_per_day || "不限"} 笔（预警线 {cancelLine ?? "-"}）· 日合计上限{" "}
         {stats.max_requests_per_day || "不限"} 笔（预警线 {totalLine ?? "-"}）· 重复判定窗口{" "}

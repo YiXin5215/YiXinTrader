@@ -28,7 +28,7 @@ pub enum HaltSource {
     GroupBudget,
     /// 当日亏损达到上限。
     DailyLoss,
-    /// 人工急停（全撤 + 停止开仓）。
+    /// 人工急停（全撤 + 停止新报单）。
     Manual,
 }
 
@@ -153,7 +153,7 @@ impl RiskEngine {
             && !self.halt_reasons.contains_key(&HaltSource::DailyLoss)
         {
             let reason = format!(
-                "当日亏损 {:.2} 元达到上限 {:.2} 元，已停止开仓",
+                "当日亏损 {:.2} 元达到上限 {:.2} 元，已暂停新报单",
                 (-day_pnl).yuan(),
                 limit.yuan()
             );
@@ -228,10 +228,23 @@ impl RiskEngine {
         result
     }
 
+    /// 柜台/网关拒单后的计数回滚：报单数只统计柜台受理过的委托，
+    /// 本地风控放行但柜台拒掉的单不计入当日报单。
+    pub fn release_order(&mut self, instrument: &str, now: chrono::NaiveDateTime) {
+        self.orders_today = self.orders_today.saturating_sub(1);
+        if let Some(pos) = self.orders_window.iter().rposition(|t| *t <= now) {
+            self.orders_window.remove(pos);
+        }
+        if let Some((orders, _)) = self.instrument_counts.get_mut(instrument) {
+            *orders = orders.saturating_sub(1);
+        }
+    }
+
     /// 当日/分钟/小时报撤单计数快照；`now` 用于滑动窗口过滤。
     pub fn stats(&self, now: chrono::NaiveDateTime) -> RiskStats {
         RiskStats {
             day: self.day,
+            account: None,
             orders_today: self.orders_today,
             cancels_today: self.cancels_today,
             requests_today: self.orders_today.saturating_add(self.cancels_today),
@@ -499,7 +512,9 @@ impl RiskEngine {
             ));
         }
 
-        if self.is_halted() && req.offset == Offset::Open {
+        // 暂停交易语义：熔断期间拒绝全部新报单（开仓与平仓），只放行撤单。
+        // 止损/自动减仓走 `LiveEngine::force_close`，不经过事前风控，不受影响。
+        if self.is_halted() {
             return Err(RiskReject::new(
                 RiskRejectCode::Halted,
                 self.halt_reason()
@@ -781,6 +796,29 @@ mod tests {
     }
 
     #[test]
+    fn broker_reject_rolls_back_order_counts() {
+        let sp = spec();
+        let mut r = RiskEngine::new(RiskLimits::default());
+        let t = now();
+        assert!(r.check(&req(1), &ctx(&sp)).is_ok());
+        assert_eq!(r.stats(t).orders_today, 1);
+
+        r.release_order("SHFE.rb2601", t);
+        let stats = r.stats(t);
+        assert_eq!(stats.orders_today, 0, "柜台拒单不计入当日报单数");
+        assert_eq!(stats.orders_last_min, 0, "频控窗口同步回滚");
+        assert_eq!(
+            stats
+                .by_instrument
+                .iter()
+                .map(|i| i.orders_today)
+                .sum::<u32>(),
+            0,
+            "分合约计数同步回滚"
+        );
+    }
+
+    #[test]
     fn rejects_closed_session() {
         let sp = spec();
         let mut r = RiskEngine::new(RiskLimits::default());
@@ -805,7 +843,7 @@ mod tests {
     }
 
     #[test]
-    fn daily_loss_halts_opening_but_allows_closing() {
+    fn halt_blocks_all_new_orders_including_closing() {
         let sp = spec();
         let mut r = RiskEngine::new(RiskLimits::default());
         r.update_day_pnl(now().date(), Money::from_yuan(-99_999.0));
@@ -820,7 +858,11 @@ mod tests {
             Offset::Close,
             1,
         );
-        assert!(r.check(&close, &ctx(&sp)).is_ok());
+        assert_eq!(
+            r.check(&close, &ctx(&sp)).unwrap_err().code,
+            RiskRejectCode::Halted,
+            "暂停交易期间平仓新报单也应被拒绝，只放行撤单"
+        );
     }
 
     #[test]

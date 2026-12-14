@@ -242,6 +242,8 @@ mod tests {
         Trade {
             id: ts.to_string(),
             order_id: 1,
+            account: String::new(),
+            order_ref: String::new(),
             instrument: "SHFE.rb2601".parse().unwrap(),
             trading_day: NaiveDateTime::parse_from_str(ts, "%Y-%m-%d %H:%M:%S")
                 .unwrap()

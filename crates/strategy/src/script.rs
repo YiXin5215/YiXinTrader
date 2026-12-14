@@ -2141,6 +2141,8 @@ fn on_trade(ctx, t) {
         let trade = Trade {
             id: "T1".to_string(),
             order_id: 7,
+            account: String::new(),
+            order_ref: String::new(),
             instrument: bar.instrument.clone(),
             trading_day: bar.trading_day,
             direction: Direction::Buy,

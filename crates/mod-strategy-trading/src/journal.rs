@@ -91,6 +91,8 @@ pub(crate) fn write_csv_atomic(path: &Path, text: &str) -> AppResult<()> {
 
 pub struct TradeJournal {
     dir: PathBuf,
+    /// 账户名：落盘时写入每行，避免账户只出现在目录名里、行内无法检索。
+    account: Option<String>,
     /// 当前去重集合对应的交易日；跨日时重新加载文件。
     day: Option<NaiveDate>,
     seen: HashSet<String>,
@@ -102,10 +104,17 @@ impl TradeJournal {
     pub fn new(dir: impl Into<PathBuf>) -> Self {
         TradeJournal {
             dir: dir.into(),
+            account: None,
             day: None,
             seen: HashSet::new(),
             written: 0,
         }
+    }
+
+    /// 绑定账户名：每笔成交落盘时写入 `account` 字段。
+    pub fn with_account(mut self, account: impl Into<String>) -> Self {
+        self.account = Some(account.into());
+        self
     }
 
     pub fn dir(&self) -> &Path {
@@ -125,8 +134,14 @@ impl TradeJournal {
         if self.seen.contains(&trade.id) {
             return Ok(false);
         }
+        let mut trade = trade.clone();
+        if trade.account.is_empty() {
+            if let Some(account) = &self.account {
+                trade.account = account.clone();
+            }
+        }
         let path = jsonl_day_path(&self.dir, trade.trading_day);
-        append_jsonl(&path, &serde_json::to_string(trade)?)?;
+        append_jsonl(&path, &serde_json::to_string(&trade)?)?;
         self.seen.insert(trade.id.clone());
         self.written += 1;
         Ok(true)
@@ -163,9 +178,19 @@ impl TradeJournal {
         );
         for t in &trades {
             let instrument = t.instrument.to_string();
+            let line_account = if t.account.is_empty() {
+                account.to_string()
+            } else {
+                t.account.clone()
+            };
+            let order_ref = if t.order_ref.is_empty() {
+                t.order_id.to_string()
+            } else {
+                t.order_ref.clone()
+            };
             let columns = [
                 t.ts.format("%Y-%m-%d %H:%M:%S%.3f").to_string(),
-                account.to_string(),
+                line_account,
                 instrument.clone(),
                 t.direction.as_str().to_string(),
                 t.offset.as_str().to_string(),
@@ -173,7 +198,7 @@ impl TradeJournal {
                 t.qty.to_string(),
                 t.commission.to_string(),
                 t.realized_pnl.to_string(),
-                t.order_id.to_string(),
+                order_ref,
                 t.id.clone(),
                 t.combo.clone().unwrap_or_default(),
             ];
@@ -212,6 +237,8 @@ mod tests {
         Trade {
             id: id.to_string(),
             order_id: 1,
+            account: String::new(),
+            order_ref: String::new(),
             instrument: InstrumentId::new("SHFE", "rb2601"),
             trading_day: day,
             direction: Direction::Buy,
@@ -223,6 +250,25 @@ mod tests {
             realized_pnl: Money::ZERO,
             combo: None,
         }
+    }
+
+    #[test]
+    fn record_writes_account_and_counter_order_ref() {
+        let dir = tempfile::tempdir().unwrap();
+        let day = NaiveDate::from_ymd_opt(2026, 11, 17).unwrap();
+        let mut t = trade("T1", day);
+        t.order_ref = "000123".into();
+        let mut journal = TradeJournal::new(dir.path()).with_account("acct-a");
+        assert!(journal.record(&t).unwrap());
+
+        let text = std::fs::read_to_string(jsonl_day_path(dir.path(), day)).unwrap();
+        assert!(text.contains("\"account\":\"acct-a\""), "{text}");
+        assert!(text.contains("\"order_ref\":\"000123\""), "{text}");
+
+        let out = dir.path().join("out");
+        let csv = TradeJournal::export_day_csv(dir.path(), day, "acct-a", &out, |_| 1.0).unwrap();
+        let text = std::fs::read_to_string(csv).unwrap();
+        assert!(text.contains("000123"), "CSV 委托号应取柜台委托号：{text}");
     }
 
     #[test]

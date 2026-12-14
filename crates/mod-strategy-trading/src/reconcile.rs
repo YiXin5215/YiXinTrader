@@ -200,6 +200,7 @@ mod tests {
             day_start_equity: equity,
             fills: Vec::new(),
             last_reject: None,
+            last_reject_instrument: None,
             alerts: Vec::new(),
             risk_stats: Default::default(),
             equity_curve: Vec::new(),

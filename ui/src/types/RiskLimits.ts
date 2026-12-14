@@ -2,6 +2,8 @@
 
 /**
  * 风控阈值（全部可在 `config/risk.toml` 覆盖）。
+ *
+ * `deny_unknown_fields`：拼错的键必须报错，不能静默沿用默认值。
  */
 export type RiskLimits = { 
 /**
