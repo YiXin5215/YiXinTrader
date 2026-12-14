@@ -15,12 +15,26 @@ pub(crate) fn load_config(state: State<'_, AppState>) -> AppConfig {
 
 #[tauri::command]
 pub(crate) fn save_config(state: State<'_, AppState>, config: AppConfig) -> Result<(), String> {
+    config.validate().map_err(err)?;
     let previous = state.config();
     config
         .save(state.paths.app_config_file())
         .map_err(err)?;
     // 同步内存配置与数据中枢（数据根目录可能变化）。
     state.apply_config(&config);
+    // 阈值热更新：运行中的会话立即按新阈值校验，无需重建（F-TH-01）。
+    let applied = state
+        .trading_ref()
+        .ok()
+        .and_then(|guard| {
+            guard
+                .as_ref()
+                .map(|service| service.update_risk_limits(config.live_risk()))
+        })
+        .unwrap_or(false);
+    if applied {
+        tracing::info!("风控阈值已热更新到运行中的交易会话");
+    }
     // 风控阈值变更留痕：写进合规日志，便于事后追溯「谁在何时改了阈值」。
     audit_risk_change(
         &state.paths.logs_dir().join("compliance"),

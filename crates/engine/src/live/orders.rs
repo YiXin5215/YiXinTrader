@@ -109,6 +109,17 @@ impl LiveEngine {
         }
     }
 
+    /// 热更新风控阈值：返回会话是否有生效中的风控引擎。
+    pub fn update_risk_limits(&mut self, limits: yixin_risk::RiskLimits) -> bool {
+        match self.risk.as_mut() {
+            Some(risk) => {
+                risk.update_limits(limits);
+                true
+            }
+            None => false,
+        }
+    }
+
     /// 行情断流时暂停开仓：tick 停止到达，本地最新价与止损判断已不可信。
     /// 与柜台断线、人工急停相互独立，各自可单独解除。
     pub fn set_market_data_halt(&mut self, reason: Option<String>) {

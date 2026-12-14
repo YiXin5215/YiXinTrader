@@ -504,6 +504,11 @@ impl TradingService {
         self.account_name.as_deref()
     }
 
+    /// 热更新风控阈值：设置页保存后立即生效，无需重建会话。
+    pub fn update_risk_limits(&self, limits: yixin_risk::RiskLimits) -> bool {
+        self.lock().update_risk_limits(limits)
+    }
+
     /// 启动 CTP 网关（认证/登录/结算确认在回调线程内自动完成）。
     pub fn start_gateway(&self) -> AppResult<()> {
         match &self.gateway {

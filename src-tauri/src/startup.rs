@@ -294,10 +294,17 @@ pub(crate) fn spawn_market_data_scheduler(handle: &tauri::AppHandle) {
 }
 
 pub fn init_tracing(paths: &AppPaths) {
+    use tracing_appender::rolling::{RollingFileAppender, Rotation};
     use tracing_subscriber::EnvFilter;
     let filter = EnvFilter::try_from_default_env()
         .unwrap_or_else(|_| EnvFilter::new("info,yixintrader=debug,yixin_app=debug"));
-    let writer = tracing_appender::rolling::daily(paths.logs_dir(), "yixintrader.log");
+    // 按天轮转并保留最近 30 个文件：长期运行不会无限占盘，取证窗口足够。
+    let writer = RollingFileAppender::builder()
+        .rotation(Rotation::DAILY)
+        .filename_prefix("yixintrader.log")
+        .max_log_files(30)
+        .build(paths.logs_dir())
+        .expect("初始化日志文件失败");
     let (writer, guard) = tracing_appender::non_blocking(writer);
     // 日志守卫需要活到进程结束；桌面端没有优雅退出点，直接泄漏最简单。
     Box::leak(Box::new(guard));

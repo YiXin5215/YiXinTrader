@@ -107,6 +107,15 @@ impl RiskEngine {
         self.account = account.into();
     }
 
+    /// 热更新阈值：只影响后续请求，当日累计计数与窗口保持不变。
+    pub fn update_limits(&mut self, limits: RiskLimits) {
+        self.limits = limits;
+        // 阈值变化后重新允许预警：否则上调阈值后可能永远不再提示。
+        self.warned_orders = false;
+        self.warned_cancels = false;
+        self.warned_total = false;
+    }
+
     pub fn is_halted(&self) -> bool {
         !self.halt_reasons.is_empty()
     }
@@ -1096,6 +1105,25 @@ mod tests {
         c.now = later;
         assert!(r.check(&req(1), &c).is_ok());
         assert_eq!(r.stats(later).dup_orders_today, 1, "窗口已滑出");
+    }
+
+    #[test]
+    fn update_limits_applies_to_subsequent_checks() {
+        let sp = spec();
+        let mut r = RiskEngine::new(RiskLimits::default());
+        assert_eq!(
+            r.check(&req(101), &ctx(&sp)).unwrap_err().code,
+            RiskRejectCode::OrderTooLarge
+        );
+        r.update_limits(RiskLimits {
+            max_order_qty: 200,
+            ..RiskLimits::default()
+        });
+        assert!(
+            r.check(&req(101), &ctx(&sp)).is_ok(),
+            "热更新后应按新阈值放行"
+        );
+        assert_eq!(r.stats(now()).orders_today, 1, "热更新不清空当日计数");
     }
 
     #[test]
