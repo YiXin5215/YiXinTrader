@@ -258,6 +258,19 @@ impl RiskEngine {
         }
     }
 
+    /// 应急/停止流程的撤单记账：不做频控，只按柜台受理口径计入撤单数。
+    ///
+    /// 急停必须先保证撤单发得出去，不能被撤单频控挡住；但监管口径的
+    /// 报撤单笔数仍需包含这些撤单，因此与 [`Self::check_cancel`] 分离。
+    pub fn note_cancel(&mut self, instrument: &str, now: chrono::NaiveDateTime) {
+        self.cancels_today += 1;
+        self.cancels_window.push_back(now);
+        self.last_cancel_ts = Some(now);
+        self.count_instrument(instrument, false);
+        self.maybe_warn_cancels(now);
+        self.maybe_warn_total(now);
+    }
+
     /// 柜台异步拒撤（`OnErrRtnOrderAction`）后的计数回滚。
     ///
     /// 撤单请求被交易所/柜台拒绝时，这笔撤单并未真正发生，撤单笔数
@@ -825,6 +838,29 @@ mod tests {
         let err = r.check(&req(10_000), &ctx(&sp)).unwrap_err();
         assert_eq!(err.code, RiskRejectCode::OrderTooLarge);
         assert_eq!(r.orders_today, 0);
+    }
+
+    #[test]
+    fn emergency_cancel_is_counted_without_rate_limit() {
+        let t = now();
+        let mut r = RiskEngine::new(RiskLimits {
+            max_cancels_per_day: 1,
+            ..RiskLimits::default()
+        });
+        assert!(r.check_cancel(t, "SHFE.rb2601", 1).is_ok());
+        // 已达上限，但急停撤单必须发得出去，且仍计入监管口径的撤单数。
+        r.note_cancel("SHFE.rb2601", t);
+        let stats = r.stats(t);
+        assert_eq!(stats.cancels_today, 2);
+        assert_eq!(stats.cancels_last_min, 2);
+        assert_eq!(
+            stats
+                .by_instrument
+                .iter()
+                .map(|i| i.cancels_today)
+                .sum::<u32>(),
+            2
+        );
     }
 
     #[test]

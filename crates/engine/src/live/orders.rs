@@ -193,6 +193,14 @@ impl LiveEngine {
             match self.router.cancel_order(id) {
                 Ok(()) => {
                     ok += 1;
+                    // 急停撤单不走事前频控，但报撤单笔数仍需按柜台口径记账。
+                    if let Some(instrument) =
+                        self.orders.get(&id).map(|o| o.request.instrument.clone())
+                    {
+                        if let Some(risk) = self.risk.as_mut() {
+                            risk.note_cancel(&instrument.to_string(), now);
+                        }
+                    }
                     if let Some(order) = self.orders.get_mut(&id) {
                         order.status = OrderStatus::Canceled;
                         order.updated_at = now;
