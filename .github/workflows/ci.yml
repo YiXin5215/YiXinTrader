@@ -4,6 +4,8 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+  # release.yml 复用同一套门禁，避免两处测试逻辑漂移。
+  workflow_call:
 
 permissions:
   contents: read
@@ -12,6 +14,27 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  meta:
+    name: Version consistency
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: VERSION 与各构建清单一致
+        run: node scripts/set-version.mjs --check
+
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    # 阶段 0 / R0-2：先把已知告警暴露出来，triage 完成后删除 continue-on-error 转正。
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: taiki-e/install-action@cargo-audit
+      - run: cargo audit
+
   rust:
     name: Rust workspace
     runs-on: windows-latest
@@ -27,10 +50,12 @@ jobs:
         run: New-Item -ItemType Directory -Force ui/dist | Out-Null
       - name: Format
         run: cargo fmt --all -- --check
-      # 存量告警：risk/data/strategy 等历史模块还有一批 clippy 提示，先按提示处理；
-      # 新增代码的门禁靠下面桌面壳层的 -D warnings。
-      - name: Clippy (workspace)
-        run: cargo clippy --workspace --all-targets
+      # 存量告警：risk/data/strategy 等历史模块还有一批 clippy 提示。
+      # 阶段 0 / R0-2 的目标是全工作区 `-D warnings` 硬门禁；清理完成前用
+      # continue-on-error 挂起，避免一上来就红。删除该行即完成转正。
+      - name: Clippy (workspace, -D warnings; pending cleanup)
+        continue-on-error: true
+        run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Clippy (desktop shell, deny warnings)
         run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
       # 桌面壳层（命令层、会话生命周期、窗口装配）此前从未在 CI 编译。
@@ -38,8 +63,20 @@ jobs:
       # 仍只能靠本地 `--features ctp` 构建验证。
       - name: Check desktop shell
         run: cargo check --manifest-path src-tauri/Cargo.toml
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - name: Test
         run: cargo test --workspace
+      # 阶段 1 / M1-0：合并前的可观测基线（engine 树哈希 / 测试数 / 金标回测哈希）。
+      # 合并后跑 `node scripts/baseline.mjs --compare <基线>` 即可逐项比对漂移。
+      - name: Baseline
+        run: node scripts/baseline.mjs --out docs/baseline.json --strict
+      - uses: actions/upload-artifact@v4
+        with:
+          name: baseline
+          path: docs/baseline.json
+          if-no-files-found: error
 
   ui:
     name: UI build
