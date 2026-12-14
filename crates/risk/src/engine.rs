@@ -258,6 +258,20 @@ impl RiskEngine {
         }
     }
 
+    /// 柜台异步拒撤（`OnErrRtnOrderAction`）后的计数回滚。
+    ///
+    /// 撤单请求被交易所/柜台拒绝时，这笔撤单并未真正发生，撤单笔数
+    /// 仍按柜台受理口径统计，因此要把本地已计入的撤单数退回。
+    pub fn release_cancel(&mut self, instrument: &str, now: chrono::NaiveDateTime) {
+        self.cancels_today = self.cancels_today.saturating_sub(1);
+        if let Some(pos) = self.cancels_window.iter().rposition(|t| *t <= now) {
+            self.cancels_window.remove(pos);
+        }
+        if let Some((_, cancels)) = self.instrument_counts.get_mut(instrument) {
+            *cancels = cancels.saturating_sub(1);
+        }
+    }
+
     /// 当日/分钟/小时报撤单计数快照；`now` 用于滑动窗口过滤。
     pub fn stats(&self, now: chrono::NaiveDateTime) -> RiskStats {
         RiskStats {
@@ -917,6 +931,28 @@ mod tests {
         assert!(r.check_cancel(now(), "SHFE.rb2601", 1).is_ok());
         assert!(r.check_cancel(now(), "SHFE.rb2601", 2).is_ok());
         assert!(r.check_cancel(now(), "SHFE.rb2601", 3).is_err());
+    }
+
+    #[test]
+    fn broker_cancel_reject_rolls_back_cancel_count() {
+        let t = now();
+        let mut r = RiskEngine::new(RiskLimits::default());
+        assert!(r.check_cancel(t, "SHFE.rb2601", 1).is_ok());
+        assert_eq!(r.stats(t).cancels_today, 1);
+
+        r.release_cancel("SHFE.rb2601", t);
+        let stats = r.stats(t);
+        assert_eq!(stats.cancels_today, 0, "未生效的撤单不计入当日撤单数");
+        assert_eq!(stats.cancels_last_min, 0, "频控窗口同步回滚");
+        assert_eq!(
+            stats
+                .by_instrument
+                .iter()
+                .map(|i| i.cancels_today)
+                .sum::<u32>(),
+            0,
+            "分合约计数同步回滚"
+        );
     }
 
     #[test]

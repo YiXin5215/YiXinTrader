@@ -406,6 +406,9 @@ pub struct OrderUpdate {
     pub last_price: Option<Price>,
     pub message: Option<String>,
     pub ts: NaiveDateTime,
+    /// true=这是「撤单被拒」回报：订单仍有效，本地需回滚撤单计数。
+    #[serde(default)]
+    pub cancel_rejected: bool,
 }
 
 #[cfg(test)]

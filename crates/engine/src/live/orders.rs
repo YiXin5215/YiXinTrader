@@ -102,6 +102,13 @@ impl LiveEngine {
         }
     }
 
+    /// 柜台异步拒撤：回滚本地已计入的撤单数（撤单数按柜台受理口径统计）。
+    pub fn note_broker_cancel_reject(&mut self, instrument: &InstrumentId, ts: NaiveDateTime) {
+        if let Some(risk) = self.risk.as_mut() {
+            risk.release_cancel(&instrument.to_string(), ts);
+        }
+    }
+
     /// 绑定风控统计所属账户：重复指令与报撤计数按账户隔离。
     pub fn set_risk_account(&mut self, account: &str) {
         if let Some(risk) = self.risk.as_mut() {
