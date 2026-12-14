@@ -1439,6 +1439,56 @@ mod tests {
     }
 
     #[test]
+    fn emergency_stop_cancels_are_counted_and_roll_back_on_reject() {
+        let sim = Arc::new(SimRouter::new(0));
+        let config = LiveConfig {
+            risk: Some(RiskLimits {
+                enforce_sessions: false,
+                ..RiskLimits::default()
+            }),
+            ..LiveConfig::default()
+        };
+        let mut engine = LiveEngine::new(config, specs(), Box::new(Quiet), sim);
+        let instrument: InstrumentId = "SHFE.rb".parse().unwrap();
+        engine
+            .on_event(Event::Bar(bar(1, 3000, 3005, 2995, 3000)))
+            .unwrap();
+        let a = engine
+            .place(open_limit(&instrument, Price(3005)))
+            .unwrap()
+            .expect("应报出");
+        engine
+            .place(open_limit(&instrument, Price(3004)))
+            .unwrap()
+            .expect("应报出");
+
+        let (ok, failed) = engine.emergency_stop("测试");
+        assert_eq!((ok, failed), (2, 0));
+        assert_eq!(
+            engine.snapshot().risk_stats.cancels_today,
+            2,
+            "急停撤单也要计入报撤单笔数"
+        );
+
+        engine
+            .on_event(Event::OrderUpdate(OrderUpdate {
+                order_id: a,
+                status: OrderStatus::Accepted,
+                filled_qty: 0,
+                last_price: None,
+                message: Some("撤单被拒（50）：该委托已成交 [src:exchange]".into()),
+                ts: bar(2, 3000, 3000, 3000, 3000).dt,
+                cancel_rejected: true,
+            }))
+            .unwrap();
+        assert_eq!(
+            engine.snapshot().risk_stats.cancels_today,
+            1,
+            "拒撤的急停撤单要从撤单数中退回"
+        );
+    }
+
+    #[test]
     fn tick_maintenance_is_throttled() {
         let sim = Arc::new(SimRouter::new(0));
         let mut engine = LiveEngine::new(
