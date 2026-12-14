@@ -46,6 +46,8 @@ pub struct RiskEngine {
     dup_cancels_today: u32,
     /// 重复报单指纹（合约+方向+开平+价格+数量）→ 窗口内出现时刻。
     dup_orders: HashMap<String, VecDeque<chrono::NaiveDateTime>>,
+    /// 统计所属账户：重复指令按账户隔离，报撤计数快照也带账户维度。
+    account: String,
     /// 重复撤单：委托号 → 窗口内撤单请求时刻。
     dup_cancels: HashMap<OrderId, VecDeque<chrono::NaiveDateTime>>,
     /// 分合约当日报撤单计数：合约代码 → (报单笔数, 撤单笔数)。
@@ -80,6 +82,7 @@ impl RiskEngine {
             dup_orders_today: 0,
             dup_cancels_today: 0,
             dup_orders: HashMap::new(),
+            account: String::new(),
             dup_cancels: HashMap::new(),
             instrument_counts: BTreeMap::new(),
             warned_orders: false,
@@ -97,6 +100,11 @@ impl RiskEngine {
 
     pub fn limits(&self) -> &RiskLimits {
         &self.limits
+    }
+
+    /// 绑定账户名：重复指令判定键与统计快照按账户隔离。
+    pub fn set_account(&mut self, account: impl Into<String>) {
+        self.account = account.into();
     }
 
     pub fn is_halted(&self) -> bool {
@@ -219,12 +227,13 @@ impl RiskEngine {
             self.orders_window.push_back(ctx.now);
             self.last_order_ts = Some(ctx.now);
             self.count_instrument(&req.instrument.to_string(), true);
-            self.note_duplicate_order(req, ctx.now);
             self.maybe_warn_orders(ctx.now);
             self.maybe_warn_total(ctx.now);
         } else {
             self.rejected_today = self.rejected_today.saturating_add(1);
         }
+        // 重复是行为特征，不因本次被拒而消失：被风控拒掉的重复指令同样计入。
+        self.note_duplicate_order(req, ctx.now);
         result
     }
 
@@ -244,7 +253,7 @@ impl RiskEngine {
     pub fn stats(&self, now: chrono::NaiveDateTime) -> RiskStats {
         RiskStats {
             day: self.day,
-            account: None,
+            account: (!self.account.is_empty()).then(|| self.account.clone()),
             orders_today: self.orders_today,
             cancels_today: self.cancels_today,
             requests_today: self.orders_today.saturating_add(self.cancels_today),
@@ -301,8 +310,8 @@ impl RiskEngine {
         }
         let ticks = req.price.map(|p| p.ticks());
         let key = format!(
-            "{}|{:?}|{:?}|{:?}|{}",
-            req.instrument, req.direction, req.offset, ticks, req.qty
+            "{}|{}|{:?}|{:?}|{:?}|{}",
+            self.account, req.instrument, req.direction, req.offset, ticks, req.qty
         );
         let queue = self.dup_orders.entry(key).or_default();
         prune_window(queue, now, window);
@@ -1087,6 +1096,31 @@ mod tests {
         c.now = later;
         assert!(r.check(&req(1), &c).is_ok());
         assert_eq!(r.stats(later).dup_orders_today, 1, "窗口已滑出");
+    }
+
+    #[test]
+    fn rejected_duplicates_count_and_keys_include_account() {
+        let sp = spec();
+        let mut r = RiskEngine::new(RiskLimits {
+            dup_window_secs: 60,
+            max_orders_per_sec: 0,
+            ..RiskLimits::default()
+        });
+        r.set_account("acct-a");
+        // 单笔超过 100 手上限被拒，但重复是行为特征，仍要计入。
+        assert_eq!(
+            r.check(&req(101), &ctx(&sp)).unwrap_err().code,
+            RiskRejectCode::OrderTooLarge
+        );
+        assert_eq!(r.stats(now()).dup_orders_today, 0);
+        assert!(r.check(&req(101), &ctx(&sp)).is_err());
+        assert_eq!(r.stats(now()).dup_orders_today, 1);
+        assert_eq!(r.stats(now()).account.as_deref(), Some("acct-a"));
+
+        // 换账户后同样指令属于不同口径，不累计重复。
+        r.set_account("acct-b");
+        assert!(r.check(&req(101), &ctx(&sp)).is_err());
+        assert_eq!(r.stats(now()).dup_orders_today, 1);
     }
 
     #[test]

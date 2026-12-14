@@ -100,6 +100,23 @@ pub fn split_ctp_error(message: &str) -> (Option<String>, String) {
     (None, message.to_string())
 }
 
+/// 拆分柜台错误里的来源标记：网关在原文末尾追加 ` [src:ctp|exchange]`。
+///
+/// 返回 `(来源, 去掉标记的原文)`；旧桥/无标记时来源为 `None`。
+pub fn split_order_source(message: &str) -> (Option<String>, &str) {
+    let Some(idx) = message.rfind(" [src:") else {
+        return (None, message);
+    };
+    if !message.ends_with(']') {
+        return (None, message);
+    }
+    let source = &message[idx + 6..message.len() - 1];
+    if source.is_empty() {
+        return (None, message);
+    }
+    (Some(source.to_string()), message[..idx].trim_end())
+}
+
 /// 把柜台错误归类为报备要求的三个场景：资金不足 / 持仓不足 / 市场状态不允许。
 ///
 /// 柜台对同一场景返回的 `error_id` 各家不完全一致，因此先按原文关键词判定，
@@ -304,6 +321,15 @@ mod tests {
             (None, "(无错误码) 普通文本".into())
         );
         assert_eq!(split_ctp_error("abc: x"), (None, "abc: x".into()));
+    }
+
+    #[test]
+    fn splits_order_source_suffix() {
+        assert_eq!(
+            split_order_source("31: 资金不足 [src:exchange]"),
+            (Some("exchange".into()), "31: 资金不足")
+        );
+        assert_eq!(split_order_source("31: 资金不足"), (None, "31: 资金不足"));
     }
 
     #[test]

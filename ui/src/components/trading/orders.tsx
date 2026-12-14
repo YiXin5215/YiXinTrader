@@ -41,11 +41,13 @@ function ctpScenario(text?: string | null): string | null {
 }
 
 function RejectMessage({ text }: { text?: string | null }) {
-  const scenario = ctpScenario(text);
+  // 网关在原文末尾带 `[src:...]` 来源标记，界面只展示原文。
+  const clean = text?.replace(/\s+\[src:[^\]]+\]$/, "") ?? null;
+  const scenario = ctpScenario(clean);
   return (
     <>
       {scenario && <span className="tag">{scenario}</span>}
-      {text ?? ""}
+      {clean ?? ""}
     </>
   );
 }
@@ -144,6 +146,8 @@ export function OrdersTable({
               </th>
             )}
             <th scope="col">单号</th>
+            <th scope="col">柜台委托号</th>
+            <th scope="col">交易所单号</th>
             <th scope="col">时间</th>
             <th scope="col">合约</th>
             <th scope="col">方向</th>
@@ -174,6 +178,8 @@ export function OrdersTable({
                   </td>
                 )}
                 <td>{o.id}</td>
+                <td className="mono muted">{o.order_ref || "-"}</td>
+                <td className="mono muted">{o.order_sys_id ?? "-"}</td>
                 <td className="mono muted">{o.created_at.slice(11)}</td>
                 <td>
                   <span className="mono">{o.request.instrument}</span>

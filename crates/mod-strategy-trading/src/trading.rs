@@ -209,6 +209,7 @@ impl TradingService {
         let router: Arc<dyn OrderRouter> = sim.clone();
         let mut engine = LiveEngine::empty(config, specs, router).with_sim(sim);
         guarded("initialize", || Ok(engine.initialize()?))?;
+        engine.set_risk_account("paper");
         Ok(TradingService {
             engine: Mutex::new(engine),
             gateway: None,
@@ -268,6 +269,7 @@ impl TradingService {
         let router: Arc<dyn OrderRouter> = gateway.clone();
         let mut engine = LiveEngine::empty(live, specs, router);
         guarded("initialize", || Ok(engine.initialize()?))?;
+        engine.set_risk_account(&account_name);
         let journal_account = account_name.clone();
         Ok((
             TradingService {
@@ -696,7 +698,6 @@ impl TradingService {
 
     pub fn snapshot(&self) -> LiveSnapshot {
         let mut live = self.lock().snapshot();
-        live.risk_stats.account = self.account_name.clone();
         let remote = self.gateway.as_ref().map(|g| g.snapshot());
         if let Some(td) = &remote {
             unify_fills(&mut live, td.fills.clone());
@@ -851,6 +852,7 @@ impl TradingService {
                     continue;
                 }
                 let raw = order.message.as_deref().unwrap_or("未带错误说明");
+                let (order_source, raw) = crate::compliance::split_order_source(raw);
                 let (code, detail) = crate::compliance::split_ctp_error(raw);
                 let scenario = crate::compliance::ctp_error_scenario(code.as_deref(), &detail);
                 let message = match scenario {
@@ -866,7 +868,11 @@ impl TradingService {
                     mode: mode.clone(),
                     instrument: Some(order.request.instrument.to_string()),
                     code,
-                    source: Some("ctp".into()),
+                    source: Some(match order_source.as_deref() {
+                        Some("exchange") => "exchange".to_string(),
+                        Some(_) => "ctp_counter".to_string(),
+                        None => "ctp".to_string(),
+                    }),
                     message,
                 });
             }

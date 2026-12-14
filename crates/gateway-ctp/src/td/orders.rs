@@ -185,15 +185,27 @@ unsafe fn on_order_insert_err_inner(
 ) {
     let ctx = unsafe { &*(ud as *const TdCtx) };
     let (msg, reference) = unsafe { (ffi_td::ptr_cstr(error_msg), ffi_td::ptr_cstr(order_ref)) };
-    tracing::error!(error_id, %msg, order_ref = %reference, "CTP 报单被拒");
+    let (source, msg) = split_bridge_source(&msg);
+    tracing::error!(error_id, source, %msg, order_ref = %reference, "CTP 报单被拒");
     {
         let mut st = lock(&ctx.state);
         st.health.note_error(
             chrono::Local::now().naive_local(),
-            format!("报单被拒（{error_id}）：{msg}"),
+            format!("报单被拒（{source} {error_id}）：{msg}"),
         );
     }
-    reject_order(ctx, &reference, error_id, &msg);
+    reject_order(ctx, &reference, error_id, &msg, source);
+}
+
+/// 桥接层在错误原文前加了 `[ctp]` / `[exchange]` 来源标记；旧桥没有标记时按柜台处理。
+fn split_bridge_source(msg: &str) -> (&'static str, &str) {
+    if let Some(rest) = msg.strip_prefix("[exchange] ") {
+        ("exchange", rest)
+    } else if let Some(rest) = msg.strip_prefix("[ctp] ") {
+        ("ctp", rest)
+    } else {
+        ("ctp", msg)
+    }
 }
 
 pub(super) unsafe extern "C" fn on_order_action_err(
@@ -216,12 +228,13 @@ unsafe fn on_order_action_err_inner(
 ) {
     let ctx = unsafe { &*(ud as *const TdCtx) };
     let (msg, reference) = unsafe { (ffi_td::ptr_cstr(error_msg), ffi_td::ptr_cstr(order_ref)) };
-    tracing::error!(error_id, %msg, order_ref = %reference, "CTP 撤单被拒");
+    let (source, msg) = split_bridge_source(&msg);
+    tracing::error!(error_id, source, %msg, order_ref = %reference, "CTP 撤单被拒");
     {
         let mut st = lock(&ctx.state);
         st.health.note_error(
             chrono::Local::now().naive_local(),
-            format!("撤单被拒（{error_id}）：{msg}"),
+            format!("撤单被拒（{source} {error_id}）：{msg}"),
         );
     }
 }
@@ -256,7 +269,7 @@ unsafe fn on_error_inner(
     }
 }
 
-fn reject_order(ctx: &TdCtx, order_ref: &str, error_id: i32, msg: &str) {
+fn reject_order(ctx: &TdCtx, order_ref: &str, error_id: i32, msg: &str, source: &str) {
     if order_ref.is_empty() {
         return;
     }
@@ -269,7 +282,8 @@ fn reject_order(ctx: &TdCtx, order_ref: &str, error_id: i32, msg: &str) {
         return;
     };
     order.status = OrderStatus::Rejected;
-    order.message = Some(format!("{error_id}: {msg}"));
+    // 来源标记放在末尾：错误码与原文保持原样，合规层据此区分柜台/交易所。
+    order.message = Some(format!("{error_id}: {msg} [src:{source}]"));
     order.updated_at = now;
     let update = OrderUpdate {
         order_id: id,
@@ -426,4 +440,20 @@ fn parse_order_dt(update_time: &str, trading_day: &str) -> chrono::NaiveDateTime
         .ok()
         .map(|t| day.and_time(t))
         .unwrap_or_else(|| Local::now().naive_local())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::split_bridge_source;
+
+    #[test]
+    fn parses_bridge_source_marker() {
+        assert_eq!(
+            split_bridge_source("[exchange] 资金不足"),
+            ("exchange", "资金不足")
+        );
+        assert_eq!(split_bridge_source("[ctp] 已撤单"), ("ctp", "已撤单"));
+        // 旧桥没有标记时按柜台处理，原文保持不动。
+        assert_eq!(split_bridge_source("普通错误"), ("ctp", "普通错误"));
+    }
 }
