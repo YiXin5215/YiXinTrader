@@ -21,14 +21,14 @@ pub struct MonthlyReturn {
 /// 按品种的绩效归因（回测多品种组合时逐成交累计）。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 pub struct InstrumentAttribution {
-    /// 品种/合约代码（`InstrumentId` 的 symbol 口径）。
-    pub symbol: String,
+    /// 品种/合约代码（如 `SHFE.rb2601`）。
+    pub instrument: String,
     /// 已实现盈亏（元）。
     pub realized_pnl: f64,
     /// 手续费（元）。
     pub fees: f64,
     /// 平仓成交笔数。
-    pub trades: usize,
+    pub trade_count: usize,
     /// 胜率（%）。
     pub win_rate: f64,
     /// 盈利因子；无亏损笔时为正无穷。
@@ -310,16 +310,19 @@ fn attribution_of(trades: &[Trade]) -> Vec<InstrumentAttribution> {
         gross_win: f64,
         gross_loss: f64,
     }
-    let mut by_symbol: std::collections::HashMap<String, Acc> = std::collections::HashMap::new();
+    let mut by_instrument: std::collections::HashMap<String, Acc> =
+        std::collections::HashMap::new();
     for t in trades {
-        let acc = by_symbol.entry(t.instrument.to_string()).or_insert(Acc {
-            realized: 0.0,
-            fees: 0.0,
-            closes: 0,
-            wins: 0,
-            gross_win: 0.0,
-            gross_loss: 0.0,
-        });
+        let acc = by_instrument
+            .entry(t.instrument.to_string())
+            .or_insert(Acc {
+                realized: 0.0,
+                fees: 0.0,
+                closes: 0,
+                wins: 0,
+                gross_win: 0.0,
+                gross_loss: 0.0,
+            });
         acc.realized += t.realized_pnl.yuan();
         acc.fees += t.commission.yuan();
         if t.offset.is_close() {
@@ -333,10 +336,10 @@ fn attribution_of(trades: &[Trade]) -> Vec<InstrumentAttribution> {
             }
         }
     }
-    let total_net: f64 = by_symbol.values().map(|a| a.realized - a.fees).sum();
-    let mut out: Vec<InstrumentAttribution> = by_symbol
+    let total_net: f64 = by_instrument.values().map(|a| a.realized - a.fees).sum();
+    let mut out: Vec<InstrumentAttribution> = by_instrument
         .into_iter()
-        .map(|(symbol, a)| {
+        .map(|(instrument, a)| {
             let net = a.realized - a.fees;
             let profit_factor = if a.gross_loss > 0.0 {
                 Some(a.gross_win / a.gross_loss)
@@ -346,10 +349,10 @@ fn attribution_of(trades: &[Trade]) -> Vec<InstrumentAttribution> {
                 None
             };
             InstrumentAttribution {
-                symbol,
+                instrument,
                 realized_pnl: a.realized,
                 fees: a.fees,
-                trades: a.closes,
+                trade_count: a.closes,
                 win_rate: if a.closes > 0 {
                     a.wins as f64 / a.closes as f64 * 100.0
                 } else {
@@ -396,7 +399,7 @@ mod tests {
             equity,
             pnl: 0.0,
             commission: 0.0,
-            trades: 0,
+            trade_count: 0,
         }
     }
 
@@ -514,17 +517,17 @@ mod tests {
         let rb = m
             .attribution
             .iter()
-            .find(|a| a.symbol == "SHFE.rb2601")
+            .find(|a| a.instrument == "SHFE.rb2601")
             .unwrap();
         assert_eq!(rb.realized_pnl, 200.0);
         assert_eq!(rb.fees, 12.0);
-        assert_eq!(rb.trades, 1, "只数平仓笔");
+        assert_eq!(rb.trade_count, 1, "只数平仓笔");
         assert_eq!(rb.win_rate, 100.0);
         assert_eq!(rb.net, 188.0);
         let au = m
             .attribution
             .iter()
-            .find(|a| a.symbol == "SHFE.au2601")
+            .find(|a| a.instrument == "SHFE.au2601")
             .unwrap();
         assert_eq!(au.realized_pnl, -50.0);
         assert_eq!(au.fees, 12.0);

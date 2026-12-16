@@ -12,7 +12,7 @@ import type {
   PortfolioVar,
   ReconcileReport,
   SessionRequest,
-  SlotView,
+  StrategyInstanceView,
   StoredPositionSnapshot,
   StrategyInstanceSpec,
   Trade,
@@ -32,17 +32,17 @@ export const tradingApi = {
 
   /** 策略实例管理：多实例共享会话账户，实例出错只停用自身。 */
   addInstance: (spec: StrategyInstanceSpec) =>
-    invoke<SlotView>("strategy_instance_add", { spec }),
+    invoke<StrategyInstanceView>("strategy_instance_add", { spec }),
   /** 一键回放：用编辑器内容临时编译实例，不写 strategies/、不持久化配置。 */
   addInstanceSource: (spec: StrategyInstanceSpec, source: string) =>
-    invoke<SlotView>("strategy_instance_add_source", { spec, source }),
+    invoke<StrategyInstanceView>("strategy_instance_add_source", { spec, source }),
   removeInstance: (id: number) => invoke<void>("strategy_instance_remove", { id }),
   setInstanceEnabled: (id: number, enabled: boolean) =>
     invoke<void>("strategy_instance_set_enabled", { id, enabled }),
-  reloadInstance: (id: number) => invoke<SlotView>("strategy_instance_reload", { id }),
+  reloadInstance: (id: number) => invoke<StrategyInstanceView>("strategy_instance_reload", { id }),
   /** 修改参数：按新参数重建实例（统计清零），成功后写回持久化配置。 */
   setInstanceParams: (id: number, params: Record<string, number>) =>
-    invoke<SlotView>("strategy_instance_set_params", { id, params }),
+    invoke<StrategyInstanceView>("strategy_instance_set_params", { id, params }),
   /** 已保存的实例配置（不依赖运行中的会话）：会话参数展示自动订阅清单用。 */
   savedInstanceSpecs: () => invoke<StrategyInstanceSpec[]>("saved_instance_specs"),
   placeOrder: (order: ManualOrder) => invoke<number | null>("place_order", { order }),

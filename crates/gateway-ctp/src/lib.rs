@@ -20,7 +20,7 @@ pub mod md;
 pub mod td;
 
 pub use error::{GatewayError, GatewayResult};
-pub use health::{ConnEvent, GatewayHealth, SessionState};
+pub use health::{ConnEvent, GatewayHealth, GatewaySessionState};
 pub use md::{CtpMdConfig, MdGateway};
 pub use td::{CtpTdConfig, TdGateway, TdInstrument, TdSnapshot};
 
