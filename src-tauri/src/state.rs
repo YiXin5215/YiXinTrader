@@ -4,15 +4,15 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
 use chrono::NaiveDateTime;
-use yixin_app::modules::StrategyFactoryRegistry;
-use yixin_app::{load_calendar, AppConfig, AppPaths, DataHub, SessionRequest};
+use yixin_trader_app::modules::StrategyFactoryRegistry;
+use yixin_trader_app::{load_calendar, AppConfig, AppPaths, DataHub, SessionRequest};
 use yixin_core::{RuntimeCounters, TradingCalendar};
 use yixin_data::InstrumentSpecs;
-use yixin_engine::LiveConfig;
-use yixin_gateway_ctp::MdGateway;
+use yixin_trader_engine::LiveConfig;
+use yixin_trader_gateway_ctp::MdGateway;
 #[cfg(feature = "strategy")]
-use yixin_mod_strategy_trading::StrategyService;
-use yixin_mod_strategy_trading::{BacktestService, TradingService};
+use yixin_trader_mod_strategy_trading::StrategyService;
+use yixin_trader_mod_strategy_trading::{BacktestService, TradingService};
 
 pub struct AppState {
     pub(crate) paths: AppPaths,
@@ -123,7 +123,7 @@ impl AppState {
         self.config.lock().map(|c| c.clone()).unwrap_or_default()
     }
 
-    pub(crate) fn data(&self) -> yixin_app::DataService {
+    pub(crate) fn data(&self) -> yixin_trader_app::DataService {
         self.hub.data()
     }
 
@@ -159,13 +159,13 @@ impl AppState {
         self.hub.apply_config(config);
     }
 
-    /// 会话启动的资金/滑点与驱动周期：映射逻辑在 `yixin_app::live_config`，壳层只传状态。
+    /// 会话启动的资金/滑点与驱动周期：映射逻辑在 `yixin_trader_app::live_config`，壳层只传状态。
     pub(crate) fn live_config_session(
         &self,
         req: &SessionRequest,
         bar_period: yixin_core::Timeframe,
     ) -> LiveConfig {
-        yixin_app::live_config(
+        yixin_trader_app::live_config(
             &self.config(),
             &self.paths,
             &self.calendar(),

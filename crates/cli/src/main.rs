@@ -8,19 +8,19 @@ use std::sync::Arc;
 use anyhow::{Context, Result, bail};
 use clap::{Args, Parser, Subcommand};
 use tracing_subscriber::EnvFilter;
-use yixin_app::{
+use yixin_trader_app::{
     AppConfig, AppPaths, BacktestRequest, DataService, OptimizeRequest, SessionRequest, StrategyRef,
 };
 use yixin_core::ParamValue;
 use yixin_data::InstrumentSpecs;
-use yixin_engine::{CompareOptions, ParamGrid};
-use yixin_mod_strategy_trading::{
+use yixin_trader_engine::{CompareOptions, ParamGrid};
+use yixin_trader_mod_strategy_trading::{
     BacktestService, EquivalenceRecord, OptimizationService, ReplayService, StrategyService,
 };
 
 #[derive(Debug, Parser)]
 #[command(
-    name = "yixin",
+    name = "yixin-trader",
     version,
     about = "YiXinTrader · Rust 期货量化工具（数据/回测/优化/策略/回放）"
 )]
@@ -613,7 +613,7 @@ fn main() -> Result<()> {
             let bar_seconds = yixin_core::timeframe::period_minutes(&market.period)
                 .map(|m| m * 60)
                 .unwrap_or(86_400);
-            let report = yixin_engine::compare_trades(
+            let report = yixin_trader_engine::compare_trades(
                 &script_run.trades,
                 &native_run.trades,
                 CompareOptions {
@@ -655,8 +655,9 @@ fn main() -> Result<()> {
                 );
             }
             if !no_record {
-                let kind = yixin_mod_strategy_trading::native_kind(&native_ref).unwrap_or_default();
-                yixin_mod_strategy_trading::record(
+                let kind =
+                    yixin_trader_mod_strategy_trading::native_kind(&native_ref).unwrap_or_default();
+                yixin_trader_mod_strategy_trading::record(
                     &ctx.paths,
                     EquivalenceRecord {
                         native: kind.to_string(),
@@ -1149,8 +1150,8 @@ fn print_json<T: serde::Serialize>(value: &T) -> Result<()> {
 }
 
 /// 一行成交摘要：把不一致的双方并排说清楚（时间/合约/方向/开平/数量/价格）。
-fn describe_mismatch(m: &yixin_engine::Mismatch) -> String {
-    fn leg(tag: &str, l: &yixin_engine::TradeLeg) -> String {
+fn describe_mismatch(m: &yixin_trader_engine::Mismatch) -> String {
+    fn leg(tag: &str, l: &yixin_trader_engine::TradeLeg) -> String {
         format!(
             "{tag} {} {} {} {} {} 手 @{:.0}t",
             l.ts.format("%Y-%m-%d %H:%M:%S"),

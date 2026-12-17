@@ -19,7 +19,7 @@ use yixin_core::{
     OrderRouter, OrderStatus, OrderType, OrderUpdate, Position, Price, Side, SpecSource, Tick,
     Timeframe, Trade, TradingCalendar, black76_greeks, implied_volatility, years_to_expiry,
 };
-use yixin_risk::{
+use yixin_trader_risk::{
     MonitorInput, MonitorLimits, RiskAlert, RiskContext, RiskEngine, RiskLimits, RiskMonitor,
     RiskStats,
 };
@@ -65,7 +65,7 @@ pub struct LiveConfig {
     /// 品种 → 板块映射（来自 `config/products.toml`）；用于板块集中度告警。
     pub sectors: HashMap<String, String>,
     /// 组合预算组：组内实例共享保证金/名义敞口预算，超限暂停新报单。
-    pub groups: Vec<yixin_risk::GroupBudget>,
+    pub groups: Vec<yixin_trader_risk::GroupBudget>,
     /// 运行指标计数器；`None` 表示不采集（CLI/测试）。
     pub counters: Option<Arc<yixin_core::RuntimeCounters>>,
     /// 本会话驱动策略的 K 线周期（来自 `SessionRequest.period`）。
@@ -493,14 +493,14 @@ mod tests {
             .unwrap();
         let account = vec![RiskAlert {
             ts: base + chrono::Duration::seconds(5),
-            level: yixin_risk::AlertLevel::Warning,
-            code: yixin_risk::AlertCode::MarginUsageWarning,
+            level: yixin_trader_risk::AlertLevel::Warning,
+            code: yixin_trader_risk::AlertCode::MarginUsageWarning,
             message: "保证金占用预警".into(),
         }];
         let count = vec![RiskAlert {
             ts: base,
-            level: yixin_risk::AlertLevel::Warning,
-            code: yixin_risk::AlertCode::OrderCountWarning,
+            level: yixin_trader_risk::AlertLevel::Warning,
+            code: yixin_trader_risk::AlertCode::OrderCountWarning,
             message: "报单笔数预警".into(),
         }];
         let merged = merge_alerts(&account, &count);
@@ -639,7 +639,11 @@ mod tests {
             ctx.subscribe("SHFE.rb".parse().unwrap());
             Ok(())
         }
-        fn on_bar(&mut self, _ctx: &mut StrategyCtx, _b: &Bar) -> yixin_strategy::Result<()> {
+        fn on_bar(
+            &mut self,
+            _ctx: &mut StrategyCtx,
+            _b: &Bar,
+        ) -> yixin_strategy::Result<()> {
             Ok(())
         }
         fn params(&self) -> std::collections::HashMap<String, f64> {
@@ -707,7 +711,7 @@ mod tests {
         assert!(
             snap.alerts
                 .iter()
-                .any(|a| a.code == yixin_risk::AlertCode::MarginUsageCritical)
+                .any(|a| a.code == yixin_trader_risk::AlertCode::MarginUsageCritical)
         );
         assert_eq!(sim.pending_count(), 0, "熔断后策略开仓单应被拒绝");
     }
@@ -804,7 +808,11 @@ mod tests {
             ctx.subscribe("SHFE.rb".parse().unwrap());
             Ok(())
         }
-        fn on_bar(&mut self, _ctx: &mut StrategyCtx, _b: &Bar) -> yixin_strategy::Result<()> {
+        fn on_bar(
+            &mut self,
+            _ctx: &mut StrategyCtx,
+            _b: &Bar,
+        ) -> yixin_strategy::Result<()> {
             Ok(())
         }
     }
@@ -1161,7 +1169,7 @@ mod tests {
     fn group_budget_halts_opening() {
         let sim = Arc::new(SimRouter::new(0));
         let cfg = LiveConfig {
-            groups: vec![yixin_risk::GroupBudget {
+            groups: vec![yixin_trader_risk::GroupBudget {
                 name: "黑色".into(),
                 instruments: vec!["SHFE.rb".into()],
                 // 预算极低：任何一手持仓都会越界。
@@ -1202,7 +1210,7 @@ mod tests {
         assert!(
             snap.alerts
                 .iter()
-                .any(|a| a.code == yixin_risk::AlertCode::GroupMarginHigh),
+                .any(|a| a.code == yixin_trader_risk::AlertCode::GroupMarginHigh),
             "应产生组级保证金告警"
         );
     }
@@ -1728,7 +1736,11 @@ mod tests {
         fn on_init(&mut self, _ctx: &mut StrategyCtx) -> yixin_strategy::Result<()> {
             Ok(())
         }
-        fn on_bar(&mut self, _ctx: &mut StrategyCtx, _b: &Bar) -> yixin_strategy::Result<()> {
+        fn on_bar(
+            &mut self,
+            _ctx: &mut StrategyCtx,
+            _b: &Bar,
+        ) -> yixin_strategy::Result<()> {
             Err(yixin_strategy::StrategyError::Runtime(
                 "实例故障演练".into(),
             ))

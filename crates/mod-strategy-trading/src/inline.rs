@@ -5,8 +5,8 @@
 
 use std::collections::HashMap;
 
-use yixin_app::dto::StrategyRef;
-use yixin_app::error::AppResult;
+use yixin_trader_app::dto::StrategyRef;
+use yixin_trader_app::error::AppResult;
 use yixin_core::ParamValue;
 use yixin_strategy::{ScriptStrategy, Strategy};
 

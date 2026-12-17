@@ -15,11 +15,11 @@ use yixin_core::{
     Tick, Trade, TradingCalendar,
 };
 use yixin_data::InstrumentSpecs;
-use yixin_engine::{
+use yixin_trader_engine::{
     AlgoRequest, BatchCancelReport, CancelScope, LiveConfig, LiveEngine, LiveSnapshot, SimRouter,
     StopLevels, StrategyInstanceView, StrategySlot,
 };
-use yixin_gateway_ctp::{CtpTdConfig, TdGateway, TdInstrument, TdSnapshot};
+use yixin_trader_gateway_ctp::{CtpTdConfig, TdGateway, TdInstrument, TdSnapshot};
 use yixin_strategy::Strategy;
 
 use crate::compliance::{ComplianceEntry, ComplianceJournal, ComplianceKind};
@@ -27,9 +27,9 @@ use crate::journal::TradeJournal;
 use crate::order_journal::OrderJournal;
 use crate::position_store::{PositionStore, StoredPositionSnapshot};
 use crate::reconcile::{ReconcileReport, reconcile};
-use yixin_app::dto::StrategyInstanceSpec;
-use yixin_app::error::{AppError, AppResult};
-use yixin_app::modules::StrategyFactoryRegistry;
+use yixin_trader_app::dto::StrategyInstanceSpec;
+use yixin_trader_app::error::{AppError, AppResult};
+use yixin_trader_app::modules::StrategyFactoryRegistry;
 
 use crate::strategy_factory::default_registry;
 
@@ -168,7 +168,7 @@ pub struct TradingService {
     /// 会话启动时刻：只回滚本会话产生、且已被计数的拒单，避免重启后误减。
     started_at: chrono::NaiveDateTime,
     /// 风控告警 webhook 外发（未配置时为 None）。
-    notify: Option<yixin_app::notify::WebhookNotifier>,
+    notify: Option<yixin_trader_app::notify::WebhookNotifier>,
     /// 告警外发增量游标：同一告警只外发一次，与合规日志游标互不影响。
     notify_cursor: Mutex<TailCursor>,
     /// 策略工厂注册表：实例展示名与壳层构建策略共用。
@@ -471,15 +471,19 @@ impl TradingService {
 
     /// 绑定合规日志目录：风控拦截、柜台拒单、连接事件按日 JSONL 落盘。
     ///
-    /// 与 `logs/yixintrader.log.*` 的分工：后者给人看，这里给监管/柜台取证。
+    /// 与 `logs/yixin-trader.log.*` 的分工：后者给人看，这里给监管/柜台取证。
     pub fn with_compliance(mut self, dir: impl Into<std::path::PathBuf>) -> Self {
         self.compliance = Some(Mutex::new(ComplianceJournal::new(dir)));
         self
     }
 
     /// 绑定风控告警 webhook 外发（配置关闭时保持 None）。
-    pub fn with_notify(mut self, config: &yixin_app::config::NotifyConfig, account: &str) -> Self {
-        self.notify = yixin_app::notify::WebhookNotifier::new(config, account);
+    pub fn with_notify(
+        mut self,
+        config: &yixin_trader_app::config::NotifyConfig,
+        account: &str,
+    ) -> Self {
+        self.notify = yixin_trader_app::notify::WebhookNotifier::new(config, account);
         self
     }
 
@@ -507,7 +511,7 @@ impl TradingService {
     }
 
     /// 热更新风控阈值：设置页保存后立即生效，无需重建会话。
-    pub fn update_risk_limits(&self, limits: yixin_risk::RiskLimits) -> bool {
+    pub fn update_risk_limits(&self, limits: yixin_trader_risk::RiskLimits) -> bool {
         self.lock().update_risk_limits(limits)
     }
 
@@ -534,7 +538,7 @@ impl TradingService {
     ///
     /// 同时按 [`QUERY_INTERVAL`] 周期主动查询柜台：柜台只在登录/成交时推送
     /// 资金/持仓，长时间不查询会让本地账本停留在旧数据（假在线）。
-    /// 若超过 [`yixin_gateway_ctp::health::QUERY_STALE_SECS`] 没有查询成功
+    /// 若超过 [`yixin_trader_gateway_ctp::health::QUERY_STALE_SECS`] 没有查询成功
     /// 回报，同样暂停开仓，直到查询恢复。
     pub fn sync_gateway(&self) -> AppResult<()> {
         let Some(gw) = &self.gateway else {
@@ -627,7 +631,11 @@ impl TradingService {
     }
 
     /// 改价：活动限价单撤单重发（返回新单号），本地条件单直接改触发价。
-    pub fn modify(&self, id: OrderId, price: yixin_core::Price) -> AppResult<Option<OrderId>> {
+    pub fn modify(
+        &self,
+        id: OrderId,
+        price: yixin_core::Price,
+    ) -> AppResult<Option<OrderId>> {
         Ok(self.lock().modify(id, price)?)
     }
 
@@ -773,7 +781,7 @@ impl TradingService {
                 entries.push(ComplianceEntry {
                     ts: alert.ts,
                     // 重复指令单独归类，对应报告选测项「重复报单监测」。
-                    kind: if alert.code == yixin_risk::AlertCode::DuplicateOrderWarning {
+                    kind: if alert.code == yixin_trader_risk::AlertCode::DuplicateOrderWarning {
                         ComplianceKind::DuplicateOrder
                     } else {
                         ComplianceKind::RiskWarn
@@ -1143,7 +1151,7 @@ mod tests {
             algos: Vec::new(),
             portfolio_greeks: Vec::new(),
             bar_period: "1m".into(),
-            costs: yixin_engine::CostBreakdown {
+            costs: yixin_trader_engine::CostBreakdown {
                 commission: Money::ZERO,
                 slippage: Money::ZERO,
                 realized: Money::ZERO,
@@ -1239,7 +1247,7 @@ mod tests {
     fn instance_spec(name: &str, instrument: &str) -> StrategyInstanceSpec {
         StrategyInstanceSpec {
             name: name.into(),
-            strategy: yixin_app::dto::StrategyRef::Breakout {
+            strategy: yixin_trader_app::dto::StrategyRef::Breakout {
                 entry: 20,
                 exit: 10,
                 lots: 1,
@@ -1255,7 +1263,8 @@ mod tests {
     #[test]
     fn compliance_logs_risk_reject_once() {
         let dir = tempfile::tempdir().unwrap();
-        let specs: Arc<yixin_data::InstrumentSpecs> = Arc::new(yixin_data::InstrumentSpecs::new());
+        let specs: Arc<yixin_data::InstrumentSpecs> =
+            Arc::new(yixin_data::InstrumentSpecs::new());
         let service = TradingService::paper(LiveConfig::default(), specs)
             .unwrap()
             .with_compliance(dir.path().join("compliance"));
@@ -1286,7 +1295,8 @@ mod tests {
     #[test]
     fn compliance_logs_batch_cancel() {
         let dir = tempfile::tempdir().unwrap();
-        let specs: Arc<yixin_data::InstrumentSpecs> = Arc::new(yixin_data::InstrumentSpecs::new());
+        let specs: Arc<yixin_data::InstrumentSpecs> =
+            Arc::new(yixin_data::InstrumentSpecs::new());
         let service = TradingService::paper(LiveConfig::default(), specs)
             .unwrap()
             .with_compliance(dir.path().join("compliance"));
@@ -1308,7 +1318,8 @@ mod tests {
 
     #[test]
     fn instance_management_roundtrip() {
-        let specs: Arc<yixin_data::InstrumentSpecs> = Arc::new(yixin_data::InstrumentSpecs::new());
+        let specs: Arc<yixin_data::InstrumentSpecs> =
+            Arc::new(yixin_data::InstrumentSpecs::new());
         let service = TradingService::paper(LiveConfig::default(), specs.clone())
             .unwrap()
             .with_subscribed(vec![InstrumentId::new("SHFE", "rb2601")]);

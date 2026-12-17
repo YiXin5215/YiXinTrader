@@ -27,8 +27,8 @@ if not exist "ui\node_modules" (
 
 rem ---- 1. 先关掉正在运行的程序，避免 exe 被占用导致链接失败 ----
 echo [1/5] 关闭正在运行的程序 ...
-taskkill /IM yixintrader-strategy.exe /F >nul 2>&1
-taskkill /IM yixin.exe /F >nul 2>&1
+taskkill /IM yixin-trader-desktop.exe /F >nul 2>&1
+taskkill /IM yixin-trader.exe /F >nul 2>&1
 ping -n 2 127.0.0.1 >nul
 
 rem ---- 2. CTP SDK 路径：已设置环境变量则以你的为准 ----
@@ -63,14 +63,14 @@ call npm run build -- --no-bundle --features custom-protocol,ctp
 if errorlevel 1 goto failed
 
 rem ---- 4. 编译命令行（根工作区独立 target，不影响桌面端）----
-echo [4/5] 编译命令行 yixin ...
-cargo build --release -p yixin-cli
+echo [4/5] 编译命令行 yixin-trader ...
+cargo build --release -p yixin-trader-cli
 if errorlevel 1 goto failed
 
 rem ---- 5. 校验产物 ----
 set "OUT=src-tauri\target\release"
-set "EXE=%OUT%\yixintrader-strategy.exe"
-set "CLI_EXE=target\release\yixin.exe"
+set "EXE=%OUT%\yixin-trader-desktop.exe"
+set "CLI_EXE=target\release\yixin-trader.exe"
 if not exist "%EXE%" (
     echo [错误] 编译结束但未找到 %EXE%
     goto failed

@@ -2,7 +2,8 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "YiXinTrader",
   "version": "0.1.0",
-  "identifier": "com.yixintrader.strategy",
+  "identifier": "com.yixin.trader",
+  "mainBinaryName": "yixin-trader-desktop",
   "build": {
     "beforeDevCommand": "npm --prefix ui run dev",
     "devUrl": "http://localhost:5173",

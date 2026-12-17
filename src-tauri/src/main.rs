@@ -7,9 +7,9 @@ use std::sync::Arc;
 
 use fs4::fs_std::FileExt;
 use tauri::Manager;
-use yixin_app::modules::StrategyFactoryRegistry;
-use yixin_app::AppPaths;
-use yixintrader::AppState;
+use yixin_trader_app::modules::StrategyFactoryRegistry;
+use yixin_trader_app::AppPaths;
+use yixin_trader_desktop::AppState;
 
 fn main() {
     // 单实例互斥必须早于读配置、连柜台：两个实例会同时写 data/ 并各登一份账户。
@@ -19,23 +19,23 @@ fn main() {
     };
 
     let mut registry = StrategyFactoryRegistry::new();
-    registry.install(yixin_mod_strategy_trading::StrategyTradingModule);
+    registry.install(yixin_trader_mod_strategy_trading::StrategyTradingModule);
     let state = AppState::new(Arc::new(registry));
-    yixintrader::init(&state);
+    yixin_trader_desktop::init(&state);
 
     let app = tauri::Builder::default()
         .manage(state)
         .setup(|app| {
             let state = app.state::<AppState>();
-            yixintrader::setup(app.handle(), &state);
+            yixin_trader_desktop::setup(app.handle(), &state);
             Ok(())
         })
-        .invoke_handler(yixintrader::handler())
+        .invoke_handler(yixin_trader_desktop::handler())
         .build(tauri::generate_context!())
         .expect("Tauri 启动失败");
     app.run(|handle, event| {
         if let tauri::RunEvent::Exit = event {
-            yixintrader::on_exit(handle);
+            yixin_trader_desktop::on_exit(handle);
         }
     });
 }

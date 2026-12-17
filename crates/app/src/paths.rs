@@ -84,7 +84,7 @@ impl AppPaths {
         }
         std::env::current_dir()
             .unwrap_or_else(|_| PathBuf::from("."))
-            .join("yixintrader-data")
+            .join("yixin-data")
     }
 
     /// 工作区根判定：同时存在 `crates/` 与 `config/app.toml`，

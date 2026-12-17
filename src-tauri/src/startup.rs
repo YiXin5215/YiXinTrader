@@ -6,10 +6,10 @@ use std::time::Duration;
 
 use chrono::{Local, NaiveTime};
 use tauri::Manager;
-use yixin_app::AppPaths;
+use yixin_trader_app::AppPaths;
 use yixin_data::{ContractRow, InstrumentSpecs};
-use yixin_gateway_ctp::CtpTdConfig;
-use yixin_mod_strategy_trading::fetch_ctp_instruments;
+use yixin_trader_gateway_ctp::CtpTdConfig;
+use yixin_trader_mod_strategy_trading::fetch_ctp_instruments;
 
 use crate::commands::announce;
 use crate::state::AppState;
@@ -139,7 +139,7 @@ fn try_begin_refresh() -> Option<RefreshGuard> {
 
 /// 统一补齐入口：扫描全部已落盘的 1m/1d 数据集，逐个用新浪做尾部追加更新。
 ///
-/// 「尾部追加」语义由 [`yixin_app::DataService::update_from_sina`] 保证：
+/// 「尾部追加」语义由 [`yixin_trader_app::DataService::update_from_sina`] 保证：
 /// 早于已有最后一根的 bar 全部丢弃，不覆盖历史；同一轮内每个数据集之间
 /// 留出间隔，避免触发新浪限频。每补到一个数据集就广播 `data-changed`，
 /// 前端据此增量刷新。
@@ -297,11 +297,11 @@ pub fn init_tracing(paths: &AppPaths) {
     use tracing_appender::rolling::{RollingFileAppender, Rotation};
     use tracing_subscriber::EnvFilter;
     let filter = EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| EnvFilter::new("info,yixintrader=debug,yixin_app=debug"));
+        .unwrap_or_else(|_| EnvFilter::new("info,yixin_trader_desktop=debug,yixin_trader_app=debug"));
     // 按天轮转并保留最近 30 个文件：长期运行不会无限占盘，取证窗口足够。
     let writer = RollingFileAppender::builder()
         .rotation(Rotation::DAILY)
-        .filename_prefix("yixintrader.log")
+        .filename_prefix("yixin-trader.log")
         .max_log_files(30)
         .build(paths.logs_dir())
         .expect("初始化日志文件失败");

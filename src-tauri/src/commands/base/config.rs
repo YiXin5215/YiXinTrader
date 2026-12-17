@@ -3,8 +3,8 @@
 use std::path::Path;
 
 use tauri::State;
-use yixin_app::AppConfig;
-use yixin_risk::RiskLimits;
+use yixin_trader_app::AppConfig;
+use yixin_trader_risk::RiskLimits;
 
 use crate::state::{err, AppState};
 
@@ -79,7 +79,7 @@ fn audit_risk_change(root: &Path, old: &RiskLimits, new: &RiskLimits) {
         return;
     }
     let message = format!("风控阈值变更：{}", changes.join("；"));
-    if let Err(e) = yixin_mod_strategy_trading::compliance::record_config_change(
+    if let Err(e) = yixin_trader_mod_strategy_trading::compliance::record_config_change(
         root,
         message,
         chrono::Local::now().naive_local(),

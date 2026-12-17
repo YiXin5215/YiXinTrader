@@ -6,7 +6,7 @@ use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use yixin_core::ParamValue;
-use yixin_engine::{OptResult, ParamGrid};
+use yixin_trader_engine::{OptResult, ParamGrid};
 
 fn default_period() -> String {
     "1d".into()
@@ -237,7 +237,7 @@ pub struct OptimizeResponse {
     /// 参数敏感性：按参数轴聚合评分（best/mean/std），判断结果对参数的稳健性。
     #[serde(default)]
     #[ts(optional)]
-    pub sensitivity: Option<Vec<yixin_engine::AxisSensitivity>>,
+    pub sensitivity: Option<Vec<yixin_trader_engine::AxisSensitivity>>,
 }
 
 /// 数据集信息。

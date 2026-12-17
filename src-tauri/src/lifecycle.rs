@@ -11,7 +11,7 @@ use std::io::Write;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use chrono::Local;
-use yixin_app::AppPaths;
+use yixin_trader_app::AppPaths;
 
 static EXIT_RECORDED: AtomicBool = AtomicBool::new(false);
 

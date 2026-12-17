@@ -6,10 +6,10 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use yixin_app::dto::StrategyInstanceSpec;
-use yixin_app::error::{AppError, AppResult};
-use yixin_app::modules::StrategyFactoryRegistry;
-use yixin_app::paths::AppPaths;
+use yixin_trader_app::dto::StrategyInstanceSpec;
+use yixin_trader_app::error::{AppError, AppResult};
+use yixin_trader_app::modules::StrategyFactoryRegistry;
+use yixin_trader_app::paths::AppPaths;
 use yixin_data::InstrumentSpecs;
 
 use crate::trading::TradingService;
@@ -57,7 +57,7 @@ impl TradingService {
             return;
         };
         for spec in specs_list {
-            // 转换护栏：原生策略必须先通过等价性对比（`yixin compare`），
+            // 转换护栏：原生策略必须先通过等价性对比（`yixin-trader compare`），
             // 否则不允许进入实盘清单——恢复时按「未通过」跳过并留下告警。
             if let Err(e) = crate::equivalence::ensure_allowed(paths, &spec.strategy) {
                 tracing::warn!(instance = %spec.name, error = %e, "原生策略未通过等价性对比，跳过恢复");

@@ -87,7 +87,7 @@ crates/
   gateway-ctp/          CTP 行情/交易网关（默认纯 Rust；`ctp` feature 才编译 C++ bridge）
   app/                  应用框架：配置/DTO/路径/数据服务 + 模块注册框架（Module / StrategyFactory）
   mod-strategy-trading/ 策略交易模块：策略管理、回测、优化、实盘交易与合规模块
-  cli/                  命令行入口（`yixin`）
+  cli/                  命令行入口（`yixin-trader`）
 src-tauri/              桌面壳（Tauri 2 应用：入口 main.rs + 命令 / 状态 / 事件，独立 workspace）
 ui/                     React + TypeScript 前端（`src/modules/` 为页面模块注册表，构建到 ui/dist）
 config/         app.toml（资金/风控/CTP 账户，从 app.example.toml 复制）、instruments.toml（合约规格）、products.toml（品种基本面）
@@ -112,80 +112,80 @@ CI 在 `windows-latest` 上验证全流程；Linux / macOS 可正常构建与回
 cargo build --workspace
 
 # 生成 500 根确定性模拟日线
-cargo run -p yixin-cli -- synth --instrument rb --bars 500
+cargo run -p yixin-trader-cli -- synth --instrument rb --bars 500
 
 # 双均线回测，终端直接打印绩效
-cargo run -p yixin-cli -- backtest --instrument rb --strategy sma --fast 5 --slow 20 --lots 1
+cargo run -p yixin-trader-cli -- backtest --instrument rb --strategy sma --fast 5 --slow 20 --lots 1
 ```
 
 其余常用命令：
 
 ```powershell
 # 完整结果：逐 bar 权益 + 成交明细（JSON）
-cargo run -p yixin-cli -- backtest --instrument rb --full
+cargo run -p yixin-trader-cli -- backtest --instrument rb --full
 
 # 撮合与交易成本覆盖：滑点、参与率、保证金优惠、策略参数
-cargo run -p yixin-cli -- backtest --instrument rb --slippage-ticks 2 --max-fill-participation 0.1 --margin-discount 0.5 --param fast=3
+cargo run -p yixin-trader-cli -- backtest --instrument rb --slippage-ticks 2 --max-fill-participation 0.1 --margin-discount 0.5 --param fast=3
 # tick 级回测 + 蒙特卡洛鲁棒性检验
-cargo run -p yixin-cli -- backtest --instrument rb --tick --monte-carlo
+cargo run -p yixin-trader-cli -- backtest --instrument rb --tick --monte-carlo
 
 # 网格 / 随机 / 遗传优化，按 卡玛 → 夏普 → 年化 排序
-cargo run -p yixin-cli -- optimize --instrument rb --fast 3,5,8,13 --slow 20,40,60 --top 10
-cargo run -p yixin-cli -- optimize --mode random --samples 200 --seed 7 --grid fast=3,5,8 --grid slow=20,60
-cargo run -p yixin-cli -- optimize --mode ga --population-size 40 --generations 20 --split 0.7
-cargo run -p yixin-cli -- optimize --strategy script:donchian_breakout --grid entry=10,20,30 --grid exit=5,10 --json
+cargo run -p yixin-trader-cli -- optimize --instrument rb --fast 3,5,8,13 --slow 20,40,60 --top 10
+cargo run -p yixin-trader-cli -- optimize --mode random --samples 200 --seed 7 --grid fast=3,5,8 --grid slow=20,60
+cargo run -p yixin-trader-cli -- optimize --mode ga --population-size 40 --generations 20 --split 0.7
+cargo run -p yixin-trader-cli -- optimize --strategy script:donchian_breakout --grid entry=10,20,30 --grid exit=5,10 --json
 
 # walk-forward：前 70% 调参、后 30% 验证，按样本外表现排序
-cargo run -p yixin-cli -- optimize --instrument rb --strategy sma --fast 3,5,8 --slow 20,40 --split 0.7
+cargo run -p yixin-trader-cli -- optimize --instrument rb --strategy sma --fast 3,5,8 --slow 20,40 --split 0.7
 
 # 通道突破与脚本策略
-cargo run -p yixin-cli -- backtest --instrument rb --strategy breakout --entry 20 --exit 10
-cargo run -p yixin-cli -- backtest --instrument rb --strategy script:donchian_breakout
+cargo run -p yixin-trader-cli -- backtest --instrument rb --strategy breakout --entry 20 --exit 10
+cargo run -p yixin-trader-cli -- backtest --instrument rb --strategy script:donchian_breakout
 
 # 导出自包含 HTML 报告（默认写入 output/）
-cargo run -p yixin-cli -- backtest --instrument rb --strategy breakout --report
-cargo run -p yixin-cli -- report --instrument rb --strategy sma --out output\rb.html
+cargo run -p yixin-trader-cli -- backtest --instrument rb --strategy breakout --report
+cargo run -p yixin-trader-cli -- report --instrument rb --strategy sma --out output\rb.html
 
 # 数据管理：列表、详情、在线拉取 / 补齐、合约、tick、就绪度、导出、删除、清空、巡检
-cargo run -p yixin-cli -- data
-cargo run -p yixin-cli -- data info
-cargo run -p yixin-cli -- data fetch --instrument rb --period 1m --source sina --from 2024-01-01
-cargo run -p yixin-cli -- data update --instrument rb
-cargo run -p yixin-cli -- data update --all
-cargo run -p yixin-cli -- data contracts --exchange SHFE --product rb
-cargo run -p yixin-cli -- data ticks
-cargo run -p yixin-cli -- data ticks --instrument rb --limit 20
-cargo run -p yixin-cli -- data readiness --instrument rb --period 1m --from 2024-01-01
-cargo run -p yixin-cli -- data export --instrument rb --format parquet
-cargo run -p yixin-cli -- data delete --instrument rb --from 2024-03-01 --to 2024-03-31          # 仅预览
-cargo run -p yixin-cli -- data delete --instrument rb --from 2024-03-01 --to 2024-03-31 --yes    # 真正删除
-cargo run -p yixin-cli -- data clear                                                           # 仅预览
-cargo run -p yixin-cli -- data clear --scope ticks --yes
-cargo run -p yixin-cli -- data validate
-cargo run -p yixin-cli -- data cleanup-legacy
+cargo run -p yixin-trader-cli -- data
+cargo run -p yixin-trader-cli -- data info
+cargo run -p yixin-trader-cli -- data fetch --instrument rb --period 1m --source sina --from 2024-01-01
+cargo run -p yixin-trader-cli -- data update --instrument rb
+cargo run -p yixin-trader-cli -- data update --all
+cargo run -p yixin-trader-cli -- data contracts --exchange SHFE --product rb
+cargo run -p yixin-trader-cli -- data ticks
+cargo run -p yixin-trader-cli -- data ticks --instrument rb --limit 20
+cargo run -p yixin-trader-cli -- data readiness --instrument rb --period 1m --from 2024-01-01
+cargo run -p yixin-trader-cli -- data export --instrument rb --format parquet
+cargo run -p yixin-trader-cli -- data delete --instrument rb --from 2024-03-01 --to 2024-03-31          # 仅预览
+cargo run -p yixin-trader-cli -- data delete --instrument rb --from 2024-03-01 --to 2024-03-31 --yes    # 真正删除
+cargo run -p yixin-trader-cli -- data clear                                                           # 仅预览
+cargo run -p yixin-trader-cli -- data clear --scope ticks --yes
+cargo run -p yixin-trader-cli -- data validate
+cargo run -p yixin-trader-cli -- data cleanup-legacy
 
 # 策略脚本管理：查看、默认参数、保存、版本、回滚
-cargo run -p yixin-cli -- strategies
-cargo run -p yixin-cli -- strategies show donchian_breakout
-cargo run -p yixin-cli -- strategies defaults donchian_breakout
-cargo run -p yixin-cli -- strategies save my_strategy --file .\my_strategy.rhai
-Get-Content .\my_strategy.rhai | cargo run -p yixin-cli -- strategies save my_strategy --file -
-cargo run -p yixin-cli -- strategies versions my_strategy
-cargo run -p yixin-cli -- strategies version my_strategy --version 1
-cargo run -p yixin-cli -- strategies rollback my_strategy --version 1
+cargo run -p yixin-trader-cli -- strategies
+cargo run -p yixin-trader-cli -- strategies show donchian_breakout
+cargo run -p yixin-trader-cli -- strategies defaults donchian_breakout
+cargo run -p yixin-trader-cli -- strategies save my_strategy --file .\my_strategy.rhai
+Get-Content .\my_strategy.rhai | cargo run -p yixin-trader-cli -- strategies save my_strategy --file -
+cargo run -p yixin-trader-cli -- strategies versions my_strategy
+cargo run -p yixin-trader-cli -- strategies version my_strategy --version 1
+cargo run -p yixin-trader-cli -- strategies rollback my_strategy --version 1
 
 # 模拟回放计划（bar / tick），校验数据与流速
-cargo run -p yixin-cli -- replay --instrument rb --from 2024-01-01 --interval-ms 60
-cargo run -p yixin-cli -- replay --instrument rb --tick --interval-ms 100
+cargo run -p yixin-trader-cli -- replay --instrument rb --from 2024-01-01 --interval-ms 60
+cargo run -p yixin-trader-cli -- replay --instrument rb --tick --interval-ms 100
 
 # 数据质量体检
-cargo run -p yixin-cli -- quality --instrument rb
+cargo run -p yixin-trader-cli -- quality --instrument rb
 ```
 
 导入 CSV（列：`date[,time],open,high,low,close,volume[,open_interest]`）：
 
 ```powershell
-cargo run -p yixin-cli -- import --instrument rb --csv D:\data\rb_1d.csv
+cargo run -p yixin-trader-cli -- import --instrument rb --csv D:\data\rb_1d.csv
 ```
 
 ## 桌面端（Tauri + React）
@@ -248,7 +248,7 @@ npm --prefix ui run dev
 
 ```powershell
 # 需要 MSVC（或 MinGW）与 CTP API 头文件/库；SDK 不随仓库分发，路径见 crates/gateway-ctp/build.rs
-cargo build -p yixin-gateway-ctp --features ctp
+cargo build -p yixin-trader-gateway-ctp --features ctp
 cd src-tauri; cargo build --features ctp
 
 # 或直接使用一键脚本：自动检测 CTP SDK 并编译桌面端 + CLI

@@ -152,6 +152,8 @@ impl OrderRouter for SimRouter {
             created_at: now,
             created_trading_day: trading_day,
             trail_extreme: None,
+            skip_bars: 0,
+            extra_slip_ticks: 0,
         });
         Ok(id)
     }

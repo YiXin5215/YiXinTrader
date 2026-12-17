@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use chrono::NaiveDate;
 use yixin_core::Trade;
 
-use yixin_app::error::AppResult;
+use yixin_trader_app::error::AppResult;
 
 /// 把 tick 数换算成人类可读价格并去掉多余的 0（导出 CSV 用）。
 pub(crate) fn format_ticks(ticks: f64, tick_size: f64) -> String {
