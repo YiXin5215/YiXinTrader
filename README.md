@@ -266,7 +266,7 @@ $env:YIXIN_CTP_PASSWORD = "******"
 ## 配置
 
 - `config/app.toml`：初始资金、滑点、默认合约与周期、风控阈值、CTP 账户；首次使用可从 `config/app.example.toml` 复制
-- `config/instruments.toml`：合约规格（tick、乘数、保证金率、手续费、平今费率、交易小节）；缺省时用 `crates/data/src/specs.rs` 内置表兜底
+- `config/instruments.toml`：合约规格（tick、乘数、保证金率、手续费、平今费率、交易小节）；缺省时用 `YiXinShared/crates/data/src/specs.rs` 内置表兜底
 - `config/products.toml`：品种基本面（板块、报价单位、合约月份、最后交易日、交割方式、品种简介），由「品种」页维护
 - `YIXIN_ROOT`：指定工作区根目录（含 `config/`）；未设置时按「当前目录 → 可执行文件目录」探测
 
