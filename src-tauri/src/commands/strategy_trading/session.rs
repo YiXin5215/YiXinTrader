@@ -5,8 +5,8 @@ use std::time::Duration;
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
-use yixin_trader_app::SessionRequest;
 use yixin_core::SpecSource;
+use yixin_trader_app::SessionRequest;
 use yixin_trader_engine::LiveSnapshot;
 use yixin_trader_gateway_ctp::{CtpMdConfig, CtpTdConfig, MdGateway, TdSnapshot};
 use yixin_trader_mod_strategy_trading::{PositionStore, ReconcileReport, TradingService};
@@ -244,7 +244,11 @@ pub(crate) fn stop_trading(state: State<'_, AppState>) -> Result<(), String> {
         return Ok(());
     }
     tracing::info!("收到停止指令，等待交易会话收尾");
-    if !yixin_trader_mod_strategy_trading::stop_and_wait(&state.trading, &state.trading_stop, STOP_WAIT) {
+    if !yixin_trader_mod_strategy_trading::stop_and_wait(
+        &state.trading,
+        &state.trading_stop,
+        STOP_WAIT,
+    ) {
         tracing::warn!("停止交易会话超时，会话线程仍占用会话槽位");
         return Err(format!(
             "停止超时：会话仍在收尾（{} 秒），请稍后重试",
@@ -557,7 +561,8 @@ pub(crate) fn start_ctp_trading(
                     let _ = app.emit("trading-error", reason);
                     changed = true;
                 }
-                let snapshot_due = last_snapshot.is_none_or(|at| at.elapsed() >= SNAPSHOT_MIN_INTERVAL);
+                let snapshot_due =
+                    last_snapshot.is_none_or(|at| at.elapsed() >= SNAPSHOT_MIN_INTERVAL);
                 if changed && snapshot_due {
                     last_snapshot = Some(std::time::Instant::now());
                     snapshot = Some(service.snapshot());

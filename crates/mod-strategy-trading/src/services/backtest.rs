@@ -6,10 +6,11 @@ use std::sync::Arc;
 
 use yixin_core::{Bar, InstrumentId, Money, TradingCalendar};
 use yixin_data::InstrumentSpecs;
-use yixin_trader_engine::{BacktestConfig, BacktestEngine, BacktestResult, ReportMeta, write_html};
 use yixin_strategy::Strategy;
+use yixin_trader_engine::{BacktestConfig, BacktestEngine, BacktestResult, ReportMeta, write_html};
 
 use super::strategy::sha256_hex;
+use yixin_core::ParamValue;
 use yixin_trader_app::config::AppConfig;
 use yixin_trader_app::dto::{BacktestRequest, BacktestSummary, SessionRequest, StrategyRef};
 use yixin_trader_app::error::{AppError, AppResult};
@@ -17,7 +18,6 @@ use yixin_trader_app::modules::StrategyFactoryRegistry;
 use yixin_trader_app::paths::AppPaths;
 use yixin_trader_app::services::DataService;
 use yixin_trader_app::strategy_params;
-use yixin_core::ParamValue;
 
 use crate::strategy_factory::default_registry;
 
@@ -492,8 +492,8 @@ fn bar_seconds_of(period: &str) -> i64 {
 mod tests {
     use super::*;
     use chrono::NaiveDate;
-    use yixin_trader_app::modules::Module;
     use yixin_core::Price;
+    use yixin_trader_app::modules::Module;
 
     #[test]
     fn participation_and_hedge_guards_reach_the_engine() {

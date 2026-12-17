@@ -48,10 +48,14 @@ pub(crate) async fn run_backtest_source(
     cancel.store(false, Ordering::SeqCst);
 
     tauri::async_runtime::spawn_blocking(move || {
-        let run = service.run_source(&req, &source, Some(&mut |progress| {
-            let _ = app.emit("backtest-progress", &progress);
-            !cancel.load(Ordering::SeqCst)
-        }));
+        let run = service.run_source(
+            &req,
+            &source,
+            Some(&mut |progress| {
+                let _ = app.emit("backtest-progress", &progress);
+                !cancel.load(Ordering::SeqCst)
+            }),
+        );
         run.map_err(err)
     })
     .await

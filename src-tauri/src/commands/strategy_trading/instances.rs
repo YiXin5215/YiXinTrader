@@ -88,9 +88,13 @@ pub(crate) fn strategy_instance_add_source(
 ) -> Result<StrategyInstanceView, String> {
     // 单合约口径：合约由实例清单决定，编译时强制注入脚本参数，不用源码里的默认合约。
     let instrument = spec.instruments.first().cloned().unwrap_or_default();
-    let strategy =
-        yixin_trader_mod_strategy_trading::compile_inline(&spec.strategy, &source, &instrument, &spec.params)
-            .map_err(err)?;
+    let strategy = yixin_trader_mod_strategy_trading::compile_inline(
+        &spec.strategy,
+        &source,
+        &instrument,
+        &spec.params,
+    )
+    .map_err(err)?;
     let guard = state.trading_ref()?;
     let service = guard
         .as_ref()

@@ -19,11 +19,11 @@ use yixin_core::{
     OrderRouter, OrderStatus, OrderType, OrderUpdate, Position, Price, Side, SpecSource, Tick,
     Timeframe, Trade, TradingCalendar, black76_greeks, implied_volatility, years_to_expiry,
 };
+use yixin_strategy::{OrderView, Strategy, StrategyCtx};
 use yixin_trader_risk::{
     MonitorInput, MonitorLimits, RiskAlert, RiskContext, RiskEngine, RiskLimits, RiskMonitor,
     RiskStats,
 };
-use yixin_strategy::{OrderView, Strategy, StrategyCtx};
 
 use crate::account_book::AccountBook;
 use crate::algos::{
@@ -639,11 +639,7 @@ mod tests {
             ctx.subscribe("SHFE.rb".parse().unwrap());
             Ok(())
         }
-        fn on_bar(
-            &mut self,
-            _ctx: &mut StrategyCtx,
-            _b: &Bar,
-        ) -> yixin_strategy::Result<()> {
+        fn on_bar(&mut self, _ctx: &mut StrategyCtx, _b: &Bar) -> yixin_strategy::Result<()> {
             Ok(())
         }
         fn params(&self) -> std::collections::HashMap<String, f64> {
@@ -808,11 +804,7 @@ mod tests {
             ctx.subscribe("SHFE.rb".parse().unwrap());
             Ok(())
         }
-        fn on_bar(
-            &mut self,
-            _ctx: &mut StrategyCtx,
-            _b: &Bar,
-        ) -> yixin_strategy::Result<()> {
+        fn on_bar(&mut self, _ctx: &mut StrategyCtx, _b: &Bar) -> yixin_strategy::Result<()> {
             Ok(())
         }
     }
@@ -1736,11 +1728,7 @@ mod tests {
         fn on_init(&mut self, _ctx: &mut StrategyCtx) -> yixin_strategy::Result<()> {
             Ok(())
         }
-        fn on_bar(
-            &mut self,
-            _ctx: &mut StrategyCtx,
-            _b: &Bar,
-        ) -> yixin_strategy::Result<()> {
+        fn on_bar(&mut self, _ctx: &mut StrategyCtx, _b: &Bar) -> yixin_strategy::Result<()> {
             Err(yixin_strategy::StrategyError::Runtime(
                 "实例故障演练".into(),
             ))

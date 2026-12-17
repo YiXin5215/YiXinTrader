@@ -4,16 +4,16 @@
 
 use std::collections::HashMap;
 
-use yixin_trader_app::dto::StrategyRef;
-use yixin_trader_app::error::{AppError, AppResult};
-use yixin_trader_app::modules::{Module, StrategyFactory, StrategyFactoryRegistry};
-use yixin_trader_app::paths::AppPaths;
-use yixin_trader_app::strategy_params::{numeric, over_bool, over_i64, over_lots, param_usize};
 use yixin_core::ParamValue;
 use yixin_strategy::{
     BreakoutParams, BreakoutStrategy, PortfolioConfig, ScriptPortfolioStrategy, ScriptStrategy,
     SmaCrossParams, SmaCrossStrategy, Strategy, boxed_portfolio_with, is_portfolio_script,
 };
+use yixin_trader_app::dto::StrategyRef;
+use yixin_trader_app::error::{AppError, AppResult};
+use yixin_trader_app::modules::{Module, StrategyFactory, StrategyFactoryRegistry};
+use yixin_trader_app::paths::AppPaths;
+use yixin_trader_app::strategy_params::{numeric, over_bool, over_i64, over_lots, param_usize};
 
 /// 策略交易模块。
 pub struct StrategyTradingModule;

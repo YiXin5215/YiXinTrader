@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use chrono::{Local, NaiveTime};
 use tauri::Manager;
-use yixin_trader_app::AppPaths;
 use yixin_data::{ContractRow, InstrumentSpecs};
+use yixin_trader_app::AppPaths;
 use yixin_trader_gateway_ctp::CtpTdConfig;
 use yixin_trader_mod_strategy_trading::fetch_ctp_instruments;
 
@@ -296,8 +296,9 @@ pub(crate) fn spawn_market_data_scheduler(handle: &tauri::AppHandle) {
 pub fn init_tracing(paths: &AppPaths) {
     use tracing_appender::rolling::{RollingFileAppender, Rotation};
     use tracing_subscriber::EnvFilter;
-    let filter = EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| EnvFilter::new("info,yixin_trader_desktop=debug,yixin_trader_app=debug"));
+    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| {
+        EnvFilter::new("info,yixin_trader_desktop=debug,yixin_trader_app=debug")
+    });
     // 按天轮转并保留最近 30 个文件：长期运行不会无限占盘，取证窗口足够。
     let writer = RollingFileAppender::builder()
         .rotation(Rotation::DAILY)

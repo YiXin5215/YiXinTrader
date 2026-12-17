@@ -78,8 +78,8 @@ pub(crate) const CTA_NAMES: &[&str] = &[
 
 /// 策略交易专用命令处理器。
 #[cfg(feature = "strategy")]
-pub(crate) fn cta_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static
-{
+pub(crate) fn cta_handler(
+) -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
     tauri::generate_handler![
         list_strategies,
         strategy_param_defaults,

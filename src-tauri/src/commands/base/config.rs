@@ -17,9 +17,7 @@ pub(crate) fn load_config(state: State<'_, AppState>) -> AppConfig {
 pub(crate) fn save_config(state: State<'_, AppState>, config: AppConfig) -> Result<(), String> {
     config.validate().map_err(err)?;
     let previous = state.config();
-    config
-        .save(state.paths.app_config_file())
-        .map_err(err)?;
+    config.save(state.paths.app_config_file()).map_err(err)?;
     // 同步内存配置与数据中枢（数据根目录可能变化）。
     state.apply_config(&config);
     // 阈值热更新：运行中的会话立即按新阈值校验，无需重建（F-TH-01）。
