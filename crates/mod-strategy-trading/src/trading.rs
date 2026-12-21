@@ -20,6 +20,7 @@ use yixin_engine::{
     AlgoRequest, BatchCancelReport, CancelScope, LiveConfig, LiveEngine, LiveSnapshot, SimRouter,
     StopLevels, StrategyInstanceView, StrategySlot,
 };
+use yixin_gateway_api::{TdGatewayApi, gateway_router};
 use yixin_gateway_ctp::{CtpTdConfig, TdGateway, TdInstrument, TdSnapshot};
 
 use crate::compliance::{ComplianceEntry, ComplianceJournal, ComplianceKind};
@@ -140,7 +141,7 @@ fn snake<T: serde::Serialize>(value: &T) -> Option<String> {
 
 pub struct TradingService {
     engine: Mutex<LiveEngine>,
-    gateway: Option<Arc<TdGateway>>,
+    gateway: Option<Arc<dyn TdGatewayApi>>,
     mode: TradingMode,
     account_name: Option<String>,
     /// 成交流水落盘（仅 CTP），按账户目录 + 交易日 JSONL。
@@ -267,8 +268,8 @@ impl TradingService {
         }
         let calendar = live.calendar.clone();
         let (gateway, events) = TdGateway::new(td_config, specs.clone(), calendar);
-        let gateway = Arc::new(gateway);
-        let router: Arc<dyn OrderRouter> = gateway.clone();
+        let gateway: Arc<dyn TdGatewayApi> = Arc::new(gateway);
+        let router: Arc<dyn OrderRouter> = gateway_router(gateway.clone());
         let mut engine = LiveEngine::empty(live, specs, router);
         guarded("initialize", || Ok(engine.initialize()?))?;
         engine.set_risk_account(&account_name);
