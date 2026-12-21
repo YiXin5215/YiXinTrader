@@ -5310,6 +5310,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "yixin-gateway-ctp"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "chrono",
+ "crossbeam-channel",
+ "fs4",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tracing",
+ "ts-rs",
+ "yixin-core",
+]
+
+[[package]]
 name = "yixin-strategy"
 version = "0.1.0"
 dependencies = [
@@ -5357,9 +5373,9 @@ dependencies = [
  "ts-rs",
  "yixin-core",
  "yixin-data",
+ "yixin-gateway-ctp",
  "yixin-trader-app",
  "yixin-trader-engine",
- "yixin-trader-gateway-ctp",
  "yixin-trader-mod-strategy-trading",
  "yixin-trader-risk",
 ]
@@ -5382,22 +5398,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "yixin-trader-gateway-ctp"
-version = "0.1.0"
-dependencies = [
- "cc",
- "chrono",
- "crossbeam-channel",
- "fs4",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "tracing",
- "ts-rs",
- "yixin-core",
-]
-
-[[package]]
 name = "yixin-trader-mod-strategy-trading"
 version = "0.1.0"
 dependencies = [
@@ -5410,10 +5410,10 @@ dependencies = [
  "ts-rs",
  "yixin-core",
  "yixin-data",
+ "yixin-gateway-ctp",
  "yixin-strategy",
  "yixin-trader-app",
  "yixin-trader-engine",
- "yixin-trader-gateway-ctp",
  "yixin-trader-risk",
 ]
 

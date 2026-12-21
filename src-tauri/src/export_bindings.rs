@@ -54,15 +54,15 @@ mod tests {
 
         // yixin-trader-risk（5）
         export_all! { cfg;
-            yixin_trader_risk::limits::RiskLimits,
-            yixin_trader_risk::monitor::AlertLevel,
-            yixin_trader_risk::monitor::AlertCode,
-            yixin_trader_risk::monitor::RiskAlert,
-            yixin_trader_risk::monitor::MonitorLimits,
-            yixin_trader_risk::monitor::GroupBudget,
-            yixin_trader_risk::stats::RiskStats,
-            yixin_trader_risk::stats::InstrumentStats,
-            yixin_trader_risk::PortfolioVar,
+            yixin_risk::limits::RiskLimits,
+            yixin_risk::monitor::AlertLevel,
+            yixin_risk::monitor::AlertCode,
+            yixin_risk::monitor::RiskAlert,
+            yixin_risk::monitor::MonitorLimits,
+            yixin_risk::monitor::GroupBudget,
+            yixin_risk::stats::RiskStats,
+            yixin_risk::stats::InstrumentStats,
+            yixin_risk::PortfolioVar,
         }
 
         // yixin-data（4）
@@ -75,36 +75,36 @@ mod tests {
 
         // yixin-trader-engine（15）
         export_all! { cfg;
-            yixin_trader_engine::EquityPoint,
-            yixin_trader_engine::DailyEquity,
-            yixin_trader_engine::LogEntry,
-            yixin_trader_engine::RiskRejectRecord,
-            yixin_trader_engine::BacktestResult,
-            yixin_trader_engine::Metrics,
-            yixin_trader_engine::MonthlyReturn,
-            yixin_trader_engine::InstrumentAttribution,
-            yixin_trader_engine::live::EquitySample,
-            yixin_trader_engine::ProductContribution,
-            yixin_trader_engine::CostBreakdown,
-            yixin_trader_engine::PositionStopView,
-            yixin_trader_engine::LiveSnapshot,
-            yixin_trader_engine::PortfolioGreeks,
-            yixin_trader_engine::StrategyInstanceView,
-            yixin_trader_engine::CancelScope,
-            yixin_trader_engine::BatchCancelReport,
-            yixin_trader_engine::StopLevels,
-            yixin_trader_engine::StopRules,
-            yixin_trader_engine::OptResult,
-            yixin_trader_engine::ParamGrid,
-            yixin_trader_engine::AxisSensitivity,
-            yixin_trader_engine::SensitivityPoint,
-            yixin_trader_engine::AlgoKind,
-            yixin_trader_engine::AlgoRequest,
-            yixin_trader_engine::AlgoView,
-            yixin_trader_engine::AlgoStatus,
-            yixin_trader_engine::BootstrapCI,
-            yixin_trader_engine::MonteCarloConfig,
-            yixin_trader_engine::MonteCarloStats,
+            yixin_engine::EquityPoint,
+            yixin_engine::DailyEquity,
+            yixin_engine::LogEntry,
+            yixin_engine::RiskRejectRecord,
+            yixin_engine::BacktestResult,
+            yixin_engine::Metrics,
+            yixin_engine::MonthlyReturn,
+            yixin_engine::InstrumentAttribution,
+            yixin_engine::live::EquitySample,
+            yixin_engine::ProductContribution,
+            yixin_engine::CostBreakdown,
+            yixin_engine::PositionStopView,
+            yixin_engine::LiveSnapshot,
+            yixin_engine::PortfolioGreeks,
+            yixin_engine::StrategyInstanceView,
+            yixin_engine::CancelScope,
+            yixin_engine::BatchCancelReport,
+            yixin_engine::StopLevels,
+            yixin_engine::StopRules,
+            yixin_engine::OptResult,
+            yixin_engine::ParamGrid,
+            yixin_engine::AxisSensitivity,
+            yixin_engine::SensitivityPoint,
+            yixin_engine::AlgoKind,
+            yixin_engine::AlgoRequest,
+            yixin_engine::AlgoView,
+            yixin_engine::AlgoStatus,
+            yixin_engine::BootstrapCI,
+            yixin_engine::MonteCarloConfig,
+            yixin_engine::MonteCarloStats,
         }
 
         // yixin-trader-app（21）
@@ -148,10 +148,10 @@ mod tests {
 
         // gateway-ctp（3）
         export_all! { cfg;
-            yixin_trader_gateway_ctp::GatewaySessionState,
-            yixin_trader_gateway_ctp::ConnEvent,
-            yixin_trader_gateway_ctp::GatewayHealth,
-            yixin_trader_gateway_ctp::TdSnapshot,
+            yixin_gateway_ctp::GatewaySessionState,
+            yixin_gateway_ctp::ConnEvent,
+            yixin_gateway_ctp::GatewayHealth,
+            yixin_gateway_ctp::TdSnapshot,
         }
 
         // src-tauri（15，commands 子模块私有但条目在 commands 根 re-export）

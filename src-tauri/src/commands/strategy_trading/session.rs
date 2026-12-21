@@ -7,8 +7,8 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 use yixin_core::SpecSource;
 use yixin_trader_app::SessionRequest;
-use yixin_trader_engine::LiveSnapshot;
-use yixin_trader_gateway_ctp::{CtpMdConfig, CtpTdConfig, MdGateway, TdSnapshot};
+use yixin_engine::LiveSnapshot;
+use yixin_gateway_ctp::{CtpMdConfig, CtpTdConfig, MdGateway, TdSnapshot};
 use yixin_trader_mod_strategy_trading::{PositionStore, ReconcileReport, TradingService};
 
 #[cfg(feature = "strategy")]

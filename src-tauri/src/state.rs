@@ -8,8 +8,8 @@ use yixin_core::{RuntimeCounters, TradingCalendar};
 use yixin_data::InstrumentSpecs;
 use yixin_trader_app::modules::StrategyFactoryRegistry;
 use yixin_trader_app::{load_calendar, AppConfig, AppPaths, DataHub, SessionRequest};
-use yixin_trader_engine::LiveConfig;
-use yixin_trader_gateway_ctp::MdGateway;
+use yixin_engine::LiveConfig;
+use yixin_gateway_ctp::MdGateway;
 #[cfg(feature = "strategy")]
 use yixin_trader_mod_strategy_trading::StrategyService;
 use yixin_trader_mod_strategy_trading::{BacktestService, TradingService};

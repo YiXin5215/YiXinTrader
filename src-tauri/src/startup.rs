@@ -8,7 +8,7 @@ use chrono::{Local, NaiveTime};
 use tauri::Manager;
 use yixin_data::{ContractRow, InstrumentSpecs};
 use yixin_trader_app::AppPaths;
-use yixin_trader_gateway_ctp::CtpTdConfig;
+use yixin_gateway_ctp::CtpTdConfig;
 use yixin_trader_mod_strategy_trading::fetch_ctp_instruments;
 
 use crate::commands::announce;

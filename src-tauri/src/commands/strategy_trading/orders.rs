@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use tauri::State;
 use yixin_core::{Direction, Offset, OrderRequest, Price, Side, SpecSource};
-use yixin_trader_engine::{BatchCancelReport, CancelScope, StopLevels};
+use yixin_engine::{BatchCancelReport, CancelScope, StopLevels};
 use yixin_trader_mod_strategy_trading::{close_legs, PositionStore, StoredPositionSnapshot};
 
 use crate::state::{err, AppState};
@@ -135,7 +135,7 @@ pub(crate) fn place_order(
 #[tauri::command]
 pub(crate) fn spawn_algo(
     state: State<'_, AppState>,
-    req: yixin_trader_engine::AlgoRequest,
+    req: yixin_engine::AlgoRequest,
 ) -> Result<u64, String> {
     let guard = state.trading_ref()?;
     let service = guard
@@ -170,20 +170,20 @@ pub(crate) fn resume_algo(state: State<'_, AppState>, algo_id: u64) -> Result<()
 #[tauri::command]
 pub(crate) fn portfolio_var(
     state: State<'_, AppState>,
-) -> Result<yixin_trader_risk::PortfolioVar, String> {
+) -> Result<yixin_risk::PortfolioVar, String> {
     let positions = {
         let guard = state.trading_ref()?;
         match guard.as_ref() {
             Some(service) => service.positions(),
-            None => return Ok(yixin_trader_risk::PortfolioVar::default()),
+            None => return Ok(yixin_risk::PortfolioVar::default()),
         }
     };
     if positions.is_empty() {
-        return Ok(yixin_trader_risk::PortfolioVar::default());
+        return Ok(yixin_risk::PortfolioVar::default());
     }
     let data = state.data();
     let specs = state.specs();
-    let mut legs: Vec<yixin_trader_risk::VarLeg> = Vec::new();
+    let mut legs: Vec<yixin_risk::VarLeg> = Vec::new();
     let mut skipped = 0usize;
     for pos in positions {
         let Some(spec) = specs.spec(&pos.instrument) else {
@@ -222,14 +222,14 @@ pub(crate) fn portfolio_var(
             Side::Short => -1.0,
         };
         let signed = returns.into_iter().map(|(d, r)| (d, r * sign)).collect();
-        legs.push(yixin_trader_risk::VarLeg {
+        legs.push(yixin_risk::VarLeg {
             value: last * spec.multiplier as f64 * pos.qty().abs() as f64,
             returns: signed,
         });
     }
     let included = legs.len();
     let total = included + skipped;
-    let mut result = yixin_trader_risk::portfolio_var(&legs).unwrap_or_default();
+    let mut result = yixin_risk::portfolio_var(&legs).unwrap_or_default();
     result.included = included;
     result.skipped = skipped;
     result.coverage = if total > 0 {
