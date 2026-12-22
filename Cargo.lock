@@ -2014,6 +2014,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
+name = "yixin-app"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "thiserror",
+ "toml",
+ "yixin-core",
+ "yixin-data",
+ "yixin-engine",
+ "yixin-strategy",
+]
+
+[[package]]
 name = "yixin-core"
 version = "0.1.0"
 dependencies = [
@@ -2116,6 +2129,7 @@ dependencies = [
  "tracing",
  "ts-rs",
  "ureq",
+ "yixin-app",
  "yixin-core",
  "yixin-data",
  "yixin-engine",

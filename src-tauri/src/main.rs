@@ -8,7 +8,7 @@ use std::sync::Arc;
 use fs4::fs_std::FileExt;
 use tauri::Manager;
 use yixin_trader_app::modules::StrategyFactoryRegistry;
-use yixin_trader_app::AppPaths;
+use yixin_trader_app::{AppPaths, Product};
 use yixin_trader_desktop::AppState;
 
 fn main() {
@@ -46,7 +46,7 @@ fn main() {
 /// 还会各自向柜台登录同一账户。锁句柄必须活到进程退出（drop 即解锁），
 /// 因此返回值要绑定在 `main` 的局部变量上。
 fn lock_single_instance() -> Result<File, String> {
-    let paths = AppPaths::discover_for_gui();
+    let paths = AppPaths::discover_for_gui(Product::Trader);
     let lock_path = paths.root().join(".yixin.lock");
     let file = File::options()
         .read(true)
@@ -70,7 +70,7 @@ fn lock_single_instance() -> Result<File, String> {
 /// 所以同时写 `logs/startup-error.log` 供事后排查。
 fn fail_startup(message: &str) -> ! {
     eprintln!("{message}");
-    let paths = AppPaths::discover_for_gui();
+    let paths = AppPaths::discover_for_gui(Product::Trader);
     let _ = std::fs::create_dir_all(paths.logs_dir());
     let _ = std::fs::write(
         paths.logs_dir().join("startup-error.log"),

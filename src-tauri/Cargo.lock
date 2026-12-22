@@ -5272,6 +5272,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "yixin-app"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "thiserror 2.0.21",
+ "toml 1.2.1+spec-1.1.0",
+ "yixin-core",
+ "yixin-data",
+ "yixin-engine",
+ "yixin-strategy",
+]
+
+[[package]]
 name = "yixin-core"
 version = "0.1.0"
 dependencies = [
@@ -5302,11 +5315,24 @@ name = "yixin-engine"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "rayon",
  "serde",
+ "serde_json",
  "thiserror 2.0.21",
+ "tracing",
  "ts-rs",
  "yixin-core",
+ "yixin-risk",
  "yixin-strategy",
+]
+
+[[package]]
+name = "yixin-gateway-api"
+version = "0.1.0"
+source = "git+file:///D:/Project/YiXinShared.git?tag=v0.5.0#b7a5b8bac2b0ef6dd029da4595691e0d8de3b719"
+dependencies = [
+ "yixin-core",
+ "yixin-gateway-ctp",
 ]
 
 [[package]]
@@ -5320,6 +5346,17 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+ "tracing",
+ "ts-rs",
+ "yixin-core",
+]
+
+[[package]]
+name = "yixin-risk"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "serde",
  "tracing",
  "ts-rs",
  "yixin-core",
@@ -5350,11 +5387,12 @@ dependencies = [
  "tracing",
  "ts-rs",
  "ureq",
+ "yixin-app",
  "yixin-core",
  "yixin-data",
+ "yixin-engine",
+ "yixin-risk",
  "yixin-strategy",
- "yixin-trader-engine",
- "yixin-trader-risk",
 ]
 
 [[package]]
@@ -5373,28 +5411,11 @@ dependencies = [
  "ts-rs",
  "yixin-core",
  "yixin-data",
- "yixin-gateway-ctp",
- "yixin-trader-app",
- "yixin-trader-engine",
- "yixin-trader-mod-strategy-trading",
- "yixin-trader-risk",
-]
-
-[[package]]
-name = "yixin-trader-engine"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "rayon",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "tracing",
- "ts-rs",
- "yixin-core",
  "yixin-engine",
- "yixin-strategy",
- "yixin-trader-risk",
+ "yixin-gateway-ctp",
+ "yixin-risk",
+ "yixin-trader-app",
+ "yixin-trader-mod-strategy-trading",
 ]
 
 [[package]]
@@ -5410,22 +5431,12 @@ dependencies = [
  "ts-rs",
  "yixin-core",
  "yixin-data",
+ "yixin-engine",
+ "yixin-gateway-api",
  "yixin-gateway-ctp",
+ "yixin-risk",
  "yixin-strategy",
  "yixin-trader-app",
- "yixin-trader-engine",
- "yixin-trader-risk",
-]
-
-[[package]]
-name = "yixin-trader-risk"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "serde",
- "tracing",
- "ts-rs",
- "yixin-core",
 ]
 
 [[package]]

@@ -14,36 +14,7 @@ use yixin_trader_mod_strategy_trading::fetch_ctp_instruments;
 use crate::commands::announce;
 use crate::state::AppState;
 
-/// CTP 流目录名：SDK 按本地代码页打开路径，中文账户名可能打不开流目录
-/// （表现为登录长时间无响应），这里统一转成 ASCII 安全名。
-///
-/// 非 ASCII 字符会被压成 `_`（“宏源” → “__”），多个中文账户会落到同一个
-/// 目录上，CTP 会把别的账户的流文件重放进当前会话（旧行情/旧回报）。
-/// 因此追加账户名的哈希后缀，保证每个账户独占一份流目录。
-pub(crate) fn flow_tag(name: &str) -> String {
-    let safe: String = name
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect();
-    let safe = if safe.is_empty() { "default" } else { &safe };
-    format!("{safe}-{:08x}", name_hash(name))
-}
-
-/// FNV-1a：稳定、无依赖，同一账户名永远得到同一个后缀。
-fn name_hash(name: &str) -> u32 {
-    let mut h: u32 = 0x811c_9dc5;
-    for b in name.as_bytes() {
-        h ^= u32::from(*b);
-        h = h.wrapping_mul(0x0100_0193);
-    }
-    h
-}
+pub(crate) use yixin_trader_app::flow_tag;
 
 /// 启动时在后台拉取 CTP 合约表，成功后重建 `config/instruments.toml` 并热替换内存规格。
 ///

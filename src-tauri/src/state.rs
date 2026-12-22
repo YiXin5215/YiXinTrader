@@ -7,7 +7,7 @@ use chrono::NaiveDateTime;
 use yixin_core::{RuntimeCounters, TradingCalendar};
 use yixin_data::InstrumentSpecs;
 use yixin_trader_app::modules::StrategyFactoryRegistry;
-use yixin_trader_app::{load_calendar, AppConfig, AppPaths, DataHub, SessionRequest};
+use yixin_trader_app::{load_calendar, AppConfig, AppPaths, DataHub, Product, SessionRequest};
 use yixin_engine::LiveConfig;
 use yixin_gateway_ctp::MdGateway;
 #[cfg(feature = "strategy")]
@@ -42,7 +42,7 @@ pub struct AppState {
 
 impl AppState {
     pub fn new(registry: Arc<StrategyFactoryRegistry>) -> Self {
-        let paths = AppPaths::discover_for_gui();
+        let paths = AppPaths::discover_for_gui(Product::Trader);
         let _ = paths.ensure_dirs();
         // 文件缺失回落默认/内置表是设计行为；只有解析与 IO 错误才算启动配置错误。
         let mut config_errors: Vec<String> = Vec::new();

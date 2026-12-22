@@ -5,13 +5,13 @@
 
 pub mod config;
 pub mod dto;
-pub mod error;
 pub mod fetch;
 pub mod modules;
 pub mod notify;
-pub mod paths;
 pub mod services;
 pub mod strategy_params;
+
+pub use yixin_app::{error, flow, paths};
 
 pub use config::{AccountConfig, AppConfig, NotifyConfig, live_config, load_calendar};
 pub use dto::{
@@ -21,7 +21,8 @@ pub use dto::{
     StrategyInfo, StrategyInstanceSpec, StrategyRef, StrategyVersion, TickDayInfo,
 };
 pub use error::{AppError, AppResult};
+pub use flow::{flow_tag, front_tag};
 pub use modules::{Module, StrategyFactory, StrategyFactoryRegistry};
 pub use notify::WebhookNotifier;
-pub use paths::AppPaths;
+pub use paths::{AppPaths, Product};
 pub use services::{DataHub, DataService};
