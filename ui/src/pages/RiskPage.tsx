@@ -238,7 +238,7 @@ export default function RiskPage({
                 : "尚未建立柜台连接"
             }
           >
-            <ConnTimeline events={gateway?.health?.events} />
+            <ConnTimeline events={gateway?.health?.events} logFile="logs/yixin-trader.log.*" />
           </Card>
         )}
       </div>

@@ -13,7 +13,6 @@ import type {
   StrategyInstanceView,
   StrategyInstanceSpec,
   TradingPoll,
-  TradingSnapshot,
 } from "../types";
 
 /** 实盘交易命令：会话、委托、算法单、日志、合规与对账。 */
@@ -23,7 +22,6 @@ export const tradingApi = {
   startCtpTrading: (req: SessionRequest, account?: string) =>
     invoke<LiveSnapshot>("start_ctp_trading", { req, account: account ?? null }),
   stopTrading: () => invoke<void>("stop_trading"),
-  tradingSnapshot: () => invoke<TradingSnapshot>("trading_snapshot"),
   tradingPoll: () => invoke<TradingPoll>("trading_poll"),
   /** 策略实例管理：多实例共享会话账户，实例出错只停用自身。 */
   addInstance: (spec: StrategyInstanceSpec) =>
@@ -85,11 +83,5 @@ export const tradingApi = {
       takeProfitTicks,
       trailingTicks,
     }),
-  /** 导出某账户某交易日的成交明细 CSV 到 output/，返回文件路径。 */
-  tradeJournalExport: (account: string, day: string) =>
-    invoke<string>("trade_journal_export", { account, day }),
-  /** 导出某账户某交易日的委托事件 CSV 到 output/，返回文件路径。 */
-  orderJournalExport: (account: string, day: string) =>
-    invoke<string>("order_journal_export", { account, day }),
   reconcileNow: () => invoke<ReconcileReport>("reconcile_now"),
 };
