@@ -247,8 +247,7 @@ npm --prefix ui run dev
 启用方式：
 
 ```powershell
-# 需要 MSVC（或 MinGW）与 CTP API 头文件/库；SDK 不随仓库分发，路径见 crates/gateway-ctp/build.rs
-cargo build -p yixin-trader-gateway-ctp --features ctp
+# 需要 MSVC（或 MinGW）与 CTP API 头文件/库；CTP 网关来自 YiXinShared 的 yixin-gateway-ctp
 cd src-tauri; cargo build --features ctp
 
 # 或直接使用一键脚本：自动检测 CTP SDK 并编译桌面端 + CLI
