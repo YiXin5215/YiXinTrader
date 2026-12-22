@@ -2,6 +2,9 @@
 import type { LiveSnapshot } from "./LiveSnapshot";
 import type { TdSnapshot } from "./TdSnapshot";
 
+/**
+ * 会话快照：运行状态、模式、账户与完整实盘快照。
+ */
 export type TradingSnapshot = { running: boolean, 
 /**
  * `paper` 或 `ctp`。

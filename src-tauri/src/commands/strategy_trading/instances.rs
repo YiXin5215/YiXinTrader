@@ -5,18 +5,9 @@
 use tauri::State;
 use yixin_desktop::commands::strategy_trading as st;
 use yixin_engine::StrategyInstanceView;
-use yixin_trader_app::{SessionRequest, StrategyInstanceSpec};
-use yixin_trader_mod_strategy_trading::TradingService;
+use yixin_trader_app::StrategyInstanceSpec;
 
 use crate::state::AppState;
-
-pub(crate) fn session_instruments(state: &AppState, req: &SessionRequest) -> Vec<String> {
-    st::session_instruments(state.core(), req)
-}
-
-pub(crate) fn restore_instances(state: &AppState, service: &TradingService) {
-    st::restore_instances(state.core(), service)
-}
 
 #[tauri::command]
 pub(crate) fn strategy_instance_add(

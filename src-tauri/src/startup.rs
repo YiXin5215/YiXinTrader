@@ -6,7 +6,6 @@ use yixin_trader_app::{AppPaths, Product};
 
 use crate::state::AppState;
 
-pub(crate) use yixin_trader_app::flow_tag;
 
 /// `AppHandle` 与共享核心的薄适配器（共享 crate 不依赖 tauri，无法直接给外部类型实现）。
 #[derive(Clone)]
