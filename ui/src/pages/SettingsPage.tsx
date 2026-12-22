@@ -5,7 +5,9 @@ export default function SettingsPage() {
   return (
     <SharedSettingsPage
       productName="YiXinTrader"
-      renderCompliance={() => <CompliancePanel />}
+      renderCompliance={() => (
+        <CompliancePanel logHint="logs/compliance/<账户>/<YYYYMMDD>.jsonl；运行日志：logs/yixin-trader.log.*" />
+      )}
     />
   );
 }
