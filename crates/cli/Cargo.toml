@@ -12,19 +12,10 @@ name = "yixin-trader"
 path = "src/main.rs"
 
 [dependencies]
-yixin-trader-app = { workspace = true }
-yixin-core = { workspace = true }
-yixin-trader-mod-strategy-trading = { workspace = true }
-yixin-data = { workspace = true }
-yixin-engine = { workspace = true }
+yixin-cli = { workspace = true }
 
 anyhow = { workspace = true }
 clap = { workspace = true }
-chrono = { workspace = true }
-serde = { workspace = true }
-serde_json = { workspace = true }
-tracing = { workspace = true }
-tracing-subscriber = { workspace = true }
 
 [lints]
 workspace = true

@@ -2015,8 +2015,8 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
 name = "yixin-app"
-version = "0.24.0"
-source = "git+https://github.com/YiXin5215/YiXinShared.git?tag=v0.24.0#f6ee61d17814429b2507ab8f14e248174e5d6baf"
+version = "0.25.0"
+source = "git+https://github.com/YiXin5215/YiXinShared.git?tag=v0.25.0#6ab227ce99b870dd5d6819b553da9896d4b37260"
 dependencies = [
  "chrono",
  "crossbeam-channel",
@@ -2035,9 +2035,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "yixin-cli"
+version = "0.25.0"
+source = "git+https://github.com/YiXin5215/YiXinShared.git?tag=v0.25.0#6ab227ce99b870dd5d6819b553da9896d4b37260"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "clap",
+ "serde",
+ "serde_json",
+ "tracing",
+ "tracing-subscriber",
+ "yixin-app",
+ "yixin-core",
+ "yixin-data",
+ "yixin-engine",
+ "yixin-strategy-trading",
+]
+
+[[package]]
 name = "yixin-core"
-version = "0.24.0"
-source = "git+https://github.com/YiXin5215/YiXinShared.git?tag=v0.24.0#f6ee61d17814429b2507ab8f14e248174e5d6baf"
+version = "0.25.0"
+source = "git+https://github.com/YiXin5215/YiXinShared.git?tag=v0.25.0#6ab227ce99b870dd5d6819b553da9896d4b37260"
 dependencies = [
  "chrono",
  "serde",
@@ -2047,8 +2066,8 @@ dependencies = [
 
 [[package]]
 name = "yixin-data"
-version = "0.24.0"
-source = "git+https://github.com/YiXin5215/YiXinShared.git?tag=v0.24.0#f6ee61d17814429b2507ab8f14e248174e5d6baf"
+version = "0.25.0"
+source = "git+https://github.com/YiXin5215/YiXinShared.git?tag=v0.25.0#6ab227ce99b870dd5d6819b553da9896d4b37260"
 dependencies = [
  "arrow",
  "chrono",
@@ -2064,8 +2083,8 @@ dependencies = [
 
 [[package]]
 name = "yixin-engine"
-version = "0.24.0"
-source = "git+https://github.com/YiXin5215/YiXinShared.git?tag=v0.24.0#f6ee61d17814429b2507ab8f14e248174e5d6baf"
+version = "0.25.0"
+source = "git+https://github.com/YiXin5215/YiXinShared.git?tag=v0.25.0#6ab227ce99b870dd5d6819b553da9896d4b37260"
 dependencies = [
  "chrono",
  "rayon",
@@ -2081,8 +2100,8 @@ dependencies = [
 
 [[package]]
 name = "yixin-gateway-api"
-version = "0.24.0"
-source = "git+https://github.com/YiXin5215/YiXinShared.git?tag=v0.24.0#f6ee61d17814429b2507ab8f14e248174e5d6baf"
+version = "0.25.0"
+source = "git+https://github.com/YiXin5215/YiXinShared.git?tag=v0.25.0#6ab227ce99b870dd5d6819b553da9896d4b37260"
 dependencies = [
  "yixin-core",
  "yixin-gateway-ctp",
@@ -2090,8 +2109,8 @@ dependencies = [
 
 [[package]]
 name = "yixin-gateway-ctp"
-version = "0.24.0"
-source = "git+https://github.com/YiXin5215/YiXinShared.git?tag=v0.24.0#f6ee61d17814429b2507ab8f14e248174e5d6baf"
+version = "0.25.0"
+source = "git+https://github.com/YiXin5215/YiXinShared.git?tag=v0.25.0#6ab227ce99b870dd5d6819b553da9896d4b37260"
 dependencies = [
  "cc",
  "chrono",
@@ -2107,8 +2126,8 @@ dependencies = [
 
 [[package]]
 name = "yixin-risk"
-version = "0.24.0"
-source = "git+https://github.com/YiXin5215/YiXinShared.git?tag=v0.24.0#f6ee61d17814429b2507ab8f14e248174e5d6baf"
+version = "0.25.0"
+source = "git+https://github.com/YiXin5215/YiXinShared.git?tag=v0.25.0#6ab227ce99b870dd5d6819b553da9896d4b37260"
 dependencies = [
  "chrono",
  "serde",
@@ -2119,8 +2138,8 @@ dependencies = [
 
 [[package]]
 name = "yixin-strategy"
-version = "0.24.0"
-source = "git+https://github.com/YiXin5215/YiXinShared.git?tag=v0.24.0#f6ee61d17814429b2507ab8f14e248174e5d6baf"
+version = "0.25.0"
+source = "git+https://github.com/YiXin5215/YiXinShared.git?tag=v0.25.0#6ab227ce99b870dd5d6819b553da9896d4b37260"
 dependencies = [
  "chrono",
  "rhai",
@@ -2132,8 +2151,8 @@ dependencies = [
 
 [[package]]
 name = "yixin-strategy-trading"
-version = "0.24.0"
-source = "git+https://github.com/YiXin5215/YiXinShared.git?tag=v0.24.0#f6ee61d17814429b2507ab8f14e248174e5d6baf"
+version = "0.25.0"
+source = "git+https://github.com/YiXin5215/YiXinShared.git?tag=v0.25.0#6ab227ce99b870dd5d6819b553da9896d4b37260"
 dependencies = [
  "chrono",
  "crossbeam-channel",
@@ -2179,17 +2198,8 @@ name = "yixin-trader-cli"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "chrono",
  "clap",
- "serde",
- "serde_json",
- "tracing",
- "tracing-subscriber",
- "yixin-core",
- "yixin-data",
- "yixin-engine",
- "yixin-trader-app",
- "yixin-trader-mod-strategy-trading",
+ "yixin-cli",
 ]
 
 [[package]]
