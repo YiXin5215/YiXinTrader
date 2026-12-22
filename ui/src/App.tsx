@@ -5,7 +5,7 @@ import { Icon } from "./icons";
 import { applyStoredTheme, useTheme } from "./theme";
 import { useMarketSync } from "./hooks/useMarketFeed";
 import type { AppInfo, InstrumentSpec, StrategyInfo } from "./types";
-import { ConfirmHost, ErrorBanner, ErrorBoundary, Kbd, PageLoading, useFocusTrap } from "./ui";
+import { ConfirmHost, ErrorBanner, ErrorBoundary, Kbd, PageLoading, Toaster, useFocusTrap } from "./ui";
 import { AccountManager } from "./components/AccountManager";
 import { currentModule, groupModules, resolveModules } from "./modules/registry";
 import type { AppModule } from "./modules/types";
@@ -368,6 +368,7 @@ export default function App() {
       {picking && <AccountManager defaultSource={source} onConfirm={confirmSource} />}
 
       <ConfirmHost />
+      <Toaster />
     </div>
   );
 }
