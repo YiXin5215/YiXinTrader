@@ -5276,11 +5276,14 @@ name = "yixin-app"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "crossbeam-channel",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
  "toml 1.2.1+spec-1.1.0",
+ "tracing",
  "ts-rs",
+ "ureq",
  "yixin-core",
  "yixin-data",
  "yixin-engine",
@@ -5333,7 +5336,7 @@ dependencies = [
 [[package]]
 name = "yixin-gateway-api"
 version = "0.1.0"
-source = "git+file:///D:/Project/YiXinShared.git?tag=v0.6.0#1fba2fb613d8436bba724840b41e694967248d68"
+source = "git+file:///D:/Project/YiXinShared.git?tag=v0.7.0#deccc64d7a6832b4a1735cd2dc63f365587238a4"
 dependencies = [
  "yixin-core",
  "yixin-gateway-ctp",

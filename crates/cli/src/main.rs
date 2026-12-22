@@ -11,7 +11,7 @@ use tracing_subscriber::EnvFilter;
 use yixin_core::ParamValue;
 use yixin_data::InstrumentSpecs;
 use yixin_trader_app::{
-    AppConfig, AppPaths, BacktestRequest, DataService, OptimizeRequest, SessionRequest, StrategyRef,
+    AppConfig, AppPaths, BacktestRequest, DataService, OptimizeRequest, Product, SessionRequest, StrategyRef,
 };
 use yixin_engine::{CompareOptions, ParamGrid};
 use yixin_trader_mod_strategy_trading::{
@@ -493,8 +493,8 @@ fn main() -> Result<()> {
 
     let cli = Cli::parse();
     let paths = match cli.root {
-        Some(root) => AppPaths::new(root),
-        None => AppPaths::discover(),
+        Some(root) => AppPaths::new(root).with_product(Product::Trader),
+        None => AppPaths::discover().with_product(Product::Trader),
     };
     paths.ensure_dirs().context("创建工作区目录失败")?;
     tracing::info!(root = %paths.root().display(), "工作区已就绪");
