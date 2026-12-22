@@ -1,35 +1,30 @@
 import { invoke } from "@tauri-apps/api/core";
+import { tradingApi as sharedTradingApi } from "../shared/api/trading";
 import type {
   AlgoRequest,
   BatchCancelReport,
   CancelScope,
   CloseReport,
-  ComplianceEntry,
-  JournalArchive,
   LiveSnapshot,
   ManualOrder,
-  OrderEvent,
   PortfolioVar,
   ReconcileReport,
   SessionRequest,
   StrategyInstanceView,
-  StoredPositionSnapshot,
   StrategyInstanceSpec,
-  Trade,
   TradingPoll,
   TradingSnapshot,
 } from "../types";
 
 /** 实盘交易命令：会话、委托、算法单、日志、合规与对账。 */
+
 export const tradingApi = {
-  startPaper: (req: SessionRequest, intervalMs?: number) =>
-    invoke<LiveSnapshot>("start_paper", { req, intervalMs: intervalMs ?? 60 }),
+  ...sharedTradingApi,
   startCtpTrading: (req: SessionRequest, account?: string) =>
     invoke<LiveSnapshot>("start_ctp_trading", { req, account: account ?? null }),
   stopTrading: () => invoke<void>("stop_trading"),
   tradingSnapshot: () => invoke<TradingSnapshot>("trading_snapshot"),
   tradingPoll: () => invoke<TradingPoll>("trading_poll"),
-
   /** 策略实例管理：多实例共享会话账户，实例出错只停用自身。 */
   addInstance: (spec: StrategyInstanceSpec) =>
     invoke<StrategyInstanceView>("strategy_instance_add", { spec }),
@@ -43,8 +38,6 @@ export const tradingApi = {
   /** 修改参数：按新参数重建实例（统计清零），成功后写回持久化配置。 */
   setInstanceParams: (id: number, params: Record<string, number>) =>
     invoke<StrategyInstanceView>("strategy_instance_set_params", { id, params }),
-  /** 已保存的实例配置（不依赖运行中的会话）：会话参数展示自动订阅清单用。 */
-  savedInstanceSpecs: () => invoke<StrategyInstanceSpec[]>("saved_instance_specs"),
   placeOrder: (order: ManualOrder) => invoke<number | null>("place_order", { order }),
   /** 创建本地算法单（TWAP / POV），返回父单号。 */
   spawnAlgo: (req: AlgoRequest) => invoke<number>("spawn_algo", { req }),
@@ -92,31 +85,11 @@ export const tradingApi = {
       takeProfitTicks,
       trailingTicks,
     }),
-  latestPositionSnapshot: (account: string) =>
-    invoke<StoredPositionSnapshot | null>("latest_position_snapshot", { account }),
-  listPositionSnapshots: (account: string, limit = 30) =>
-    invoke<StoredPositionSnapshot[]>("list_position_snapshots", { account, limit }),
-  /** 交易归档索引：有委托事件或成交的账户与交易日（会话未运行也可查）。 */
-  journalIndex: () => invoke<JournalArchive[]>("journal_index"),
-  /** 某账户某交易日的委托事件（观测时间正序，最多 limit 条）。 */
-  orderJournal: (account: string, day: string, limit = 500) =>
-    invoke<OrderEvent[]>("order_journal", { account, day, limit }),
-  /** 某账户某交易日的成交明细（成交时间正序，最多 limit 条）。 */
-  tradeJournal: (account: string, day: string, limit = 500) =>
-    invoke<Trade[]>("trade_journal", { account, day, limit }),
   /** 导出某账户某交易日的成交明细 CSV 到 output/，返回文件路径。 */
   tradeJournalExport: (account: string, day: string) =>
     invoke<string>("trade_journal_export", { account, day }),
   /** 导出某账户某交易日的委托事件 CSV 到 output/，返回文件路径。 */
   orderJournalExport: (account: string, day: string) =>
     invoke<string>("order_journal_export", { account, day }),
-  /** 合规日志索引：有记录的账户与交易日（会话未运行也可查）。 */
-  complianceIndex: () => invoke<JournalArchive[]>("compliance_index"),
-  /** 某账户某交易日的合规记录（风控拦截/告警/柜台错误/连接事件）。 */
-  complianceDay: (account: string, day: string, limit = 500) =>
-    invoke<ComplianceEntry[]>("compliance_day", { account, day, limit }),
-  /** 导出合规日志 CSV 到 output/，返回文件路径（报送附件用）。 */
-  complianceExport: (account: string, day: string) =>
-    invoke<string>("compliance_export", { account, day }),
   reconcileNow: () => invoke<ReconcileReport>("reconcile_now"),
 };
