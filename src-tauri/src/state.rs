@@ -173,6 +173,8 @@ impl AppState {
             req.initial_balance,
             req.slippage_ticks,
             bar_period,
+            None,
+            Product::Trader,
         )
     }
 
