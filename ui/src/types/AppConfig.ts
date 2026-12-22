@@ -2,6 +2,8 @@
 import type { AccountConfig } from "./AccountConfig";
 import type { GroupBudget } from "./GroupBudget";
 import type { MonitorLimits } from "./MonitorLimits";
+import type { MultiAccountConfig } from "./MultiAccountConfig";
+import type { NodeConfig } from "./NodeConfig";
 import type { NotifyConfig } from "./NotifyConfig";
 import type { RiskLimits } from "./RiskLimits";
 import type { StopRules } from "./StopRules";
@@ -55,11 +57,21 @@ monitor: MonitorLimits,
  */
 notify: NotifyConfig, 
 /**
- * 组合预算组：组内实例共享保证金/名义敞口预算，超限暂停新报单。
+ * 组合预算组：组内实例共享保证金/名义敞口预算，超限停止开仓。
  */
 groups: Array<GroupBudget>, 
 /**
  * 实盘 K 线合成口径：`per_instrument`（默认，按合约与周期隔离）
  * 或 `legacy`（多合约共用一个合成器，仅供线上回滚到旧行为）。
  */
-bar_synthesis: string, accounts: Array<AccountConfig>, };
+bar_synthesis: string, 
+/**
+ * 多账户会话与共享行情（可选段；缺省时使用内置默认值）。
+ */
+multi_account: MultiAccountConfig, accounts: Array<AccountConfig>, 
+/**
+ * 交易节点：一台机器一个进程一条独立出口。
+ *
+ * 为空时全部账户按原来的方式在主控本机直连柜台，行为与旧版本一致。
+ */
+nodes: Array<NodeConfig>, };

@@ -5,7 +5,7 @@
  */
 export type InstrumentAttribution = { 
 /**
- * 品种/合约代码（如 `SHFE.rb2601`）。
+ * 合约标识（统一形态 `交易所.合约`，如 `SHFE.rb2601`）。
  */
 instrument: string, 
 /**
