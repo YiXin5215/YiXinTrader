@@ -23,6 +23,9 @@ const emptyAccount = (): AccountConfig => ({
   production_mode: false,
   record_market_data: true,
   enabled: true,
+  color: null,
+  risk: null,
+  node: null,
 });
 
 /** 行情源弹窗：选择行情与交易共用的 CTP 账户，并可新增/编辑/删除。 */

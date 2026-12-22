@@ -80,6 +80,8 @@ mod tests {
             yixin_engine::LogEntry,
             yixin_engine::RiskRejectRecord,
             yixin_engine::BacktestResult,
+            yixin_engine::IndicatorPoint,
+            yixin_engine::FoldResult,
             yixin_engine::Metrics,
             yixin_engine::MonthlyReturn,
             yixin_engine::InstrumentAttribution,
@@ -130,6 +132,10 @@ mod tests {
             yixin_trader_app::StrategyInfo,
             yixin_trader_app::AppConfig,
             yixin_trader_app::AccountConfig,
+            yixin_trader_app::NodeConfig,
+            yixin_trader_app::MultiAccountConfig,
+            yixin_trader_app::GlobalRiskConfig,
+            yixin_trader_app::RiskOverride,
             yixin_trader_app::NotifyConfig,
         }
 
