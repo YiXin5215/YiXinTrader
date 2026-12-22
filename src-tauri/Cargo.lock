@@ -5336,7 +5336,6 @@ dependencies = [
 [[package]]
 name = "yixin-gateway-api"
 version = "0.1.0"
-source = "git+file:///D:/Project/YiXinShared.git?tag=v0.7.0#deccc64d7a6832b4a1735cd2dc63f365587238a4"
 dependencies = [
  "yixin-core",
  "yixin-gateway-ctp",
@@ -5379,6 +5378,27 @@ dependencies = [
  "thiserror 2.0.21",
  "tracing",
  "yixin-core",
+]
+
+[[package]]
+name = "yixin-strategy-trading"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "crossbeam-channel",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tracing",
+ "ts-rs",
+ "yixin-app",
+ "yixin-core",
+ "yixin-data",
+ "yixin-engine",
+ "yixin-gateway-api",
+ "yixin-gateway-ctp",
+ "yixin-risk",
+ "yixin-strategy",
 ]
 
 [[package]]
@@ -5429,21 +5449,7 @@ dependencies = [
 name = "yixin-trader-mod-strategy-trading"
 version = "0.1.0"
 dependencies = [
- "chrono",
- "crossbeam-channel",
- "serde",
- "serde_json",
- "sha2",
- "tracing",
- "ts-rs",
- "yixin-core",
- "yixin-data",
- "yixin-engine",
- "yixin-gateway-api",
- "yixin-gateway-ctp",
- "yixin-risk",
- "yixin-strategy",
- "yixin-trader-app",
+ "yixin-strategy-trading",
 ]
 
 [[package]]

@@ -2123,6 +2123,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "yixin-strategy-trading"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "crossbeam-channel",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tracing",
+ "ts-rs",
+ "yixin-app",
+ "yixin-core",
+ "yixin-data",
+ "yixin-engine",
+ "yixin-gateway-api",
+ "yixin-gateway-ctp",
+ "yixin-risk",
+ "yixin-strategy",
+]
+
+[[package]]
 name = "yixin-trader-app"
 version = "0.1.0"
 dependencies = [
@@ -2166,22 +2187,7 @@ dependencies = [
 name = "yixin-trader-mod-strategy-trading"
 version = "0.1.0"
 dependencies = [
- "chrono",
- "crossbeam-channel",
- "serde",
- "serde_json",
- "sha2",
- "tempfile",
- "tracing",
- "ts-rs",
- "yixin-core",
- "yixin-data",
- "yixin-engine",
- "yixin-gateway-api",
- "yixin-gateway-ctp",
- "yixin-risk",
- "yixin-strategy",
- "yixin-trader-app",
+ "yixin-strategy-trading",
 ]
 
 [[package]]
