@@ -94,6 +94,8 @@ config/         app.toml（资金/风控/CTP 账户，从 app.example.toml 复�
 strategies/     Rhai 策略脚本
 ```
 
+核心、数据、引擎、风控与 CTP 网关等共享 crate 来自 YiXinShared，在 `Cargo.toml` 里按 tag 以 git 依赖引入，`cargo build` 会自动拉取。桌面端前端还要把共享 UI 源码同步到 `ui/src/shared`，由 `ui/scripts/sync-shared.mjs` 完成，它按 `YIXIN_SHARED_UI`、上级目录 `../YiXinShared/ui/src`、`.shared/ui/src` 的顺序查找，因此构建前需把 YiXinShared 检出到本仓库同级目录，或显式设置 `YIXIN_SHARED_UI`。
+
 ## 环境要求
 
 - Rust **1.85+**（核心工作区使用 `edition = "2024"`，桌面壳为 `2021`）
