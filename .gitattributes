@@ -1,0 +1,5 @@
+# GitHub 语言统计：Tauri 前端 UI 不计入仓库主语言，仓库展示为 Rust
+ui/** linguist-detectable=false
+
+# 策略脚本为运行期模板而非仓库实现语言，避免 Rhai 统计超过 Rust
+strategies/*.rhai linguist-detectable=false
